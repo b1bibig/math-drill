@@ -1,0 +1,125 @@
+import Foundation
+import CoreGraphics
+
+// SwiftData stores these as raw String/Int columns; never persist the enum type itself.
+
+enum BookSourceKind: String, CaseIterable {
+    case importedPDF
+    case scannedPDF
+}
+
+enum ProblemSource: String, CaseIterable {
+    case manualCrop
+    case aiSegmented
+}
+
+enum Verdict: String, CaseIterable {
+    case correct
+    case partial
+    case wrong
+}
+
+enum ReviewReason: String, CaseIterable {
+    case wrong
+    case partial
+    case uneasy
+    case overtime
+}
+
+enum APICallPurpose: String, CaseIterable {
+    case connectionTest
+    case segmentation
+    case ocr
+    case hint
+    case grading
+
+    var label: String {
+        switch self {
+        case .connectionTest: return "연결 테스트"
+        case .segmentation: return "문제 분할"
+        case .ocr: return "OCR"
+        case .hint: return "힌트"
+        case .grading: return "채점"
+        }
+    }
+}
+
+enum BreakUnit: String, CaseIterable {
+    case problems
+    case pages
+
+    var label: String {
+        switch self {
+        case .problems: return "문제"
+        case .pages: return "페이지"
+        }
+    }
+}
+
+/// Bounding box in page-normalized units (0...1000, top-left origin).
+struct NormalizedRect: Codable, Equatable {
+    var x0: Double
+    var y0: Double
+    var x1: Double
+    var y1: Double
+
+    static let scale: Double = 1000
+
+    var width: Double { x1 - x0 }
+    var height: Double { y1 - y0 }
+
+    func clamped() -> NormalizedRect {
+        let a = min(max(min(x0, x1), 0), NormalizedRect.scale)
+        let b = min(max(min(y0, y1), 0), NormalizedRect.scale)
+        let c = min(max(max(x0, x1), 0), NormalizedRect.scale)
+        let d = min(max(max(y0, y1), 0), NormalizedRect.scale)
+        return NormalizedRect(x0: a, y0: b, x1: c, y1: d)
+    }
+
+    func padded(by fraction: Double) -> NormalizedRect {
+        let pad = NormalizedRect.scale * fraction
+        return NormalizedRect(x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad).clamped()
+    }
+
+    func pixelRect(in size: CGSize) -> CGRect {
+        let s = NormalizedRect.scale
+        return CGRect(
+            x: x0 / s * size.width,
+            y: y0 / s * size.height,
+            width: width / s * size.width,
+            height: height / s * size.height
+        )
+    }
+
+    static func fromPixelRect(_ rect: CGRect, in size: CGSize) -> NormalizedRect {
+        guard size.width > 0, size.height > 0 else { return NormalizedRect(x0: 0, y0: 0, x1: 0, y1: 0) }
+        let s = NormalizedRect.scale
+        return NormalizedRect(
+            x0: Double(rect.minX / size.width) * s,
+            y0: Double(rect.minY / size.height) * s,
+            x1: Double(rect.maxX / size.width) * s,
+            y1: Double(rect.maxY / size.height) * s
+        ).clamped()
+    }
+
+    var jsonString: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decode(_ json: String) -> NormalizedRect? {
+        try? JSONDecoder().decode(NormalizedRect.self, from: Data(json.utf8))
+    }
+}
+
+enum JSONStringCoding {
+    static func encode(_ strings: [String]) -> String {
+        guard let data = try? JSONEncoder().encode(strings) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decodeStrings(_ json: String?) -> [String] {
+        guard let json, let data = json.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+    }
+}

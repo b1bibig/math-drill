@@ -2,13 +2,13 @@ import SwiftUI
 import VisionKit
 
 struct DocumentScanner: UIViewControllerRepresentable {
-    enum Result {
-        case finished(pageCount: Int)
+    enum Outcome {
+        case finished([UIImage])
         case cancelled
         case failed(String)
     }
 
-    let onComplete: (Result) -> Void
+    let onComplete: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onComplete: onComplete)
@@ -23,14 +23,18 @@ struct DocumentScanner: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
 
     final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        private let onComplete: (Result) -> Void
+        private let onComplete: (Outcome) -> Void
 
-        init(onComplete: @escaping (Result) -> Void) {
+        init(onComplete: @escaping (Outcome) -> Void) {
             self.onComplete = onComplete
         }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            onComplete(.finished(pageCount: scan.pageCount))
+            var images: [UIImage] = []
+            for index in 0..<scan.pageCount {
+                images.append(scan.imageOfPage(at: index))
+            }
+            onComplete(.finished(images))
         }
 
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
