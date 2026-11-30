@@ -44,14 +44,26 @@ enum HintService {
         return latest
     }
 
-    /// Calls the tutor model for one level, records usage, and replaces any cached hint of that level.
+    /// Deep models think adaptively; small budgets get eaten by thinking and leave an empty hint.
+    static let deepMaxTokens = 12_000
+
+    /// Calls the tutor model (or `modelOverride`, the deep model) for one level, records usage,
+    /// and replaces any cached hint of that level. The official answer is never sent here (no spoilers).
     @discardableResult
     static func requestHint(level: Int,
                             problem: ProblemItem,
                             drawing: PKDrawing,
-                            context: ModelContext) async throws -> HintCache {
-        let client = try OpenAIClient.fromSettings()
-        let model = try APIConfiguration.requireTutorModel()
+                            context: ModelContext,
+                            modelOverride: String? = nil) async throws -> HintCache {
+        let override = modelOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDeep = !(override ?? "").isEmpty
+        let client = try OpenAIClient.fromSettings(timeout: isDeep ? OpenAIClient.deepTimeout : OpenAIClient.timeout)
+        let model: String
+        if let override, isDeep {
+            model = override
+        } else {
+            model = try APIConfiguration.requireTutorModel()
+        }
 
         let cached = cachedHints(for: problem)
         var parts = try TutorPayload.problemParts(for: problem)
@@ -67,8 +79,12 @@ enum HintService {
         parts.append(.text("\(level)단계 힌트를 주세요."))
 
         let messages: [ChatMessage] = [.system(systemPrompt), .user(parts)]
-        let result = try await client.chat(model: model, messages: messages, maxTokens: maxTokens(for: level))
-        UsageRecorder.record(result, purpose: .hint, in: context)
+        // Deep (Opus-class) models reject `temperature`, so it is omitted entirely there.
+        let result = try await client.chat(model: model,
+                                           messages: messages,
+                                           maxTokens: isDeep ? deepMaxTokens : maxTokens(for: level),
+                                           temperature: isDeep ? nil : 0)
+        UsageRecorder.record(result, purpose: isDeep ? .deepHint : .hint, in: context)
 
         let content = ProblemTranscriber.cleaned(result.text)
         guard !content.isEmpty else { throw OpenAIClientError.emptyContent }

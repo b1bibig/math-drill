@@ -126,7 +126,7 @@ struct ReviewQueueView: View {
                     }
                     Spacer()
                     Button("다시 채점") {
-                        center.grade(failure.attempt, context: modelContext)
+                        center.retry(failure, context: modelContext)
                     }
                     .buttonStyle(.bordered)
                     Button(role: .destructive) {

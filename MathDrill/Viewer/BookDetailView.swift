@@ -18,6 +18,15 @@ struct BookDetailView: View {
 
     @State private var tab: Tab = .pages
     @State private var isBatchSheetPresented = false
+    @State private var isAnswerKeySheetPresented = false
+
+    /// "정답 132/160" — only once the book has an answer key.
+    private var answerKeyStatus: String? {
+        guard book.answerKeyJSON != nil else { return nil }
+        let problems = book.problems
+        let bound = problems.filter { $0.officialAnswer != nil }.count
+        return "정답 \(bound)/\(problems.count)"
+    }
 
     var body: some View {
         Group {
@@ -42,6 +51,20 @@ struct BookDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    isAnswerKeySheetPresented = true
+                } label: {
+                    Label("빠른 정답표", systemImage: "checklist")
+                }
+            }
+            if let answerKeyStatus {
+                ToolbarItem(placement: .status) {
+                    Text(answerKeyStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
                     isBatchSheetPresented = true
                 } label: {
                     Label("범위 일괄 분할", systemImage: "rectangle.split.3x1")
@@ -56,6 +79,9 @@ struct BookDetailView: View {
         }
         .sheet(isPresented: $isBatchSheetPresented) {
             BatchSegmentationSheet(book: book)
+        }
+        .sheet(isPresented: $isAnswerKeySheetPresented) {
+            AnswerKeySheet(book: book)
         }
         .onAppear { book.lastOpenedAt = Date() }
     }

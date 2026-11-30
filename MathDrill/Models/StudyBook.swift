@@ -12,6 +12,8 @@ final class StudyBook {
     var lastOpenedAt: Date?
     var lastPageIndex: Int = 0
     var whitenByDefault: Bool = false
+    /// Quick answer key (v0.3.0): `{"v":1,"pageOffset":N?,"entries":[...]}`. See `AnswerKey`.
+    var answerKeyJSON: String?
 
     @Relationship(deleteRule: .cascade, inverse: \ProblemItem.book)
     var problems: [ProblemItem] = []

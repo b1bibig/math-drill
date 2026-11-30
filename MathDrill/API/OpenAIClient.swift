@@ -12,6 +12,10 @@ struct ChatResult {
     let model: String
     let usage: TokenUsage?
     let latencySeconds: Double
+    /// `finish_reason` of the first choice; "length" means the output hit max_tokens and was cut off.
+    var finishReason: String? = nil
+
+    var wasTruncated: Bool { finishReason?.lowercased() == "length" }
 }
 
 enum ChatContentPart {
@@ -79,21 +83,25 @@ enum OpenAIClientError: LocalizedError {
 /// Minimal OpenAI-compatible `/chat/completions` client (non-streaming).
 final class OpenAIClient {
     static let timeout: TimeInterval = 150
+    /// Deep-model calls (adaptive thinking, 10k+ output tokens) need far longer than the default.
+    static let deepTimeout: TimeInterval = 240
 
     private let configuration: APIConfiguration
     private let session: URLSession
+    private let timeout: TimeInterval
 
-    init(configuration: APIConfiguration) {
+    init(configuration: APIConfiguration, timeout: TimeInterval = OpenAIClient.timeout) {
         self.configuration = configuration
+        self.timeout = timeout
         let sessionConfiguration = URLSessionConfiguration.default
-        sessionConfiguration.timeoutIntervalForRequest = OpenAIClient.timeout
-        sessionConfiguration.timeoutIntervalForResource = OpenAIClient.timeout * 2
+        sessionConfiguration.timeoutIntervalForRequest = timeout
+        sessionConfiguration.timeoutIntervalForResource = timeout * 2
         sessionConfiguration.waitsForConnectivity = false
         self.session = URLSession(configuration: sessionConfiguration)
     }
 
-    static func fromSettings() throws -> OpenAIClient {
-        OpenAIClient(configuration: try APIConfiguration.current())
+    static func fromSettings(timeout: TimeInterval = OpenAIClient.timeout) throws -> OpenAIClient {
+        OpenAIClient(configuration: try APIConfiguration.current(), timeout: timeout)
     }
 
     func chat(model: String,
@@ -112,7 +120,7 @@ final class OpenAIClient {
 
         var request = URLRequest(url: configuration.endpoint.chatCompletionsURL)
         request.httpMethod = "POST"
-        request.timeoutInterval = OpenAIClient.timeout
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(configuration.apiKey)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -141,6 +149,7 @@ final class OpenAIClient {
         }
 
         let text = decoded.choices?.first?.message?.content?.text ?? ""
+        let finishReason = decoded.choices?.first?.finish_reason
         var usage: TokenUsage?
         if let raw = decoded.usage {
             let prompt = raw.prompt_tokens ?? 0
@@ -149,7 +158,11 @@ final class OpenAIClient {
                                completionTokens: completion,
                                totalTokens: raw.total_tokens ?? (prompt + completion))
         }
-        return ChatResult(text: text, model: decoded.model ?? model, usage: usage, latencySeconds: latency)
+        return ChatResult(text: text,
+                          model: decoded.model ?? model,
+                          usage: usage,
+                          latencySeconds: latency,
+                          finishReason: finishReason)
     }
 }
 
@@ -162,6 +175,7 @@ private struct CompletionResponse: Decodable {
 
     struct Choice: Decodable {
         let message: Message?
+        let finish_reason: String?
     }
 
     struct Message: Decodable {

@@ -5,6 +5,9 @@ enum PrefKey {
     static let baseURL = "api.baseURL"
     static let ocrModel = "api.ocrModel"
     static let tutorModel = "api.tutorModel"
+    /// Optional high-end model (e.g. Opus) used only from explicit "정밀" buttons; empty = unused.
+    static let deepModel = "api.deepModel"
+    static let fastGradeWithOCRModel = "grading.fastWithOCRModel"
 
     static let overtimeDefaultMinutes = "study.overtimeDefaultMinutes"
     static let overtimeMultiStepMinutes = "study.overtimeMultiStepMinutes"
@@ -31,6 +34,8 @@ enum AppPreferences {
             PrefKey.baseURL: "",
             PrefKey.ocrModel: "",
             PrefKey.tutorModel: "",
+            PrefKey.deepModel: "",
+            PrefKey.fastGradeWithOCRModel: true,
             PrefKey.overtimeDefaultMinutes: 3,
             PrefKey.overtimeMultiStepMinutes: 8,
             PrefKey.sendOCRTextOnly: false,
@@ -56,6 +61,12 @@ enum AppPreferences {
     static var tutorModel: String {
         (defaults.string(forKey: PrefKey.tutorModel) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    static var deepModel: String {
+        (defaults.string(forKey: PrefKey.deepModel) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static var fastGradeWithOCRModel: Bool { defaults.bool(forKey: PrefKey.fastGradeWithOCRModel) }
 
     static var sendOCRTextOnly: Bool { defaults.bool(forKey: PrefKey.sendOCRTextOnly) }
     static var excludeHighlighterInGrading: Bool { defaults.bool(forKey: PrefKey.excludeHighlighterInGrading) }
@@ -145,5 +156,11 @@ struct APIConfiguration {
         let model = AppPreferences.tutorModel
         guard !model.isEmpty else { throw ConfigurationError.missingModel("튜터") }
         return model
+    }
+
+    /// The optional deep model; nil means the "정밀" buttons stay hidden.
+    static func deepModelIfSet() -> String? {
+        let model = AppPreferences.deepModel
+        return model.isEmpty ? nil : model
     }
 }

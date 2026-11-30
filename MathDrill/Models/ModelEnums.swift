@@ -32,6 +32,10 @@ enum APICallPurpose: String, CaseIterable {
     case ocr
     case hint
     case grading
+    case answerKey
+    case fastGrading
+    case deepGrading
+    case deepHint
 
     var label: String {
         switch self {
@@ -40,6 +44,26 @@ enum APICallPurpose: String, CaseIterable {
         case .ocr: return "OCR"
         case .hint: return "힌트"
         case .grading: return "채점"
+        case .answerKey: return "정답표 추출"
+        case .fastGrading: return "빠른 채점"
+        case .deepGrading: return "정밀 채점"
+        case .deepHint: return "정밀 힌트"
+        }
+    }
+}
+
+/// Which grading path produced an attempt's result.
+enum GradingTier: String, CaseIterable {
+    /// OCR model read the final answer and it matched the official answer locally; the work itself was not reviewed.
+    case fast
+    case tutor
+    case deep
+
+    var label: String {
+        switch self {
+        case .fast: return "빠른 채점"
+        case .tutor: return "튜터 채점"
+        case .deep: return "정밀 채점"
         }
     }
 }

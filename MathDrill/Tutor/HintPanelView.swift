@@ -11,6 +11,7 @@ struct HintPanelView: View {
     let onClose: () -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @AppStorage(PrefKey.deepModel) private var deepModel = ""
     @State private var loadingLevel: Int?
     @State private var errorMessage: String?
     @State private var katexHeight: CGFloat = 60
@@ -101,15 +102,33 @@ struct HintPanelView: View {
         }
     }
 
+    private var deepModelName: String? {
+        let name = deepModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
     private var footer: some View {
-        Button {
-            refresh()
-        } label: {
-            Label("현재 필기로 다시 받기", systemImage: "arrow.clockwise")
-                .font(.footnote)
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                refresh()
+            } label: {
+                Label("현재 필기로 다시 받기", systemImage: "arrow.clockwise")
+                    .font(.footnote)
+            }
+            .buttonStyle(.borderless)
+            .disabled(revealedLevel == 0 || loadingLevel != nil)
+            if let deepModelName {
+                Button {
+                    refresh(modelOverride: deepModelName)
+                } label: {
+                    Label("정밀 모델로 이 단계 다시 받기", systemImage: "sparkles")
+                        .font(.footnote)
+                }
+                .buttonStyle(.borderless)
+                .tint(.purple)
+                .disabled(revealedLevel == 0 || loadingLevel != nil)
+            }
         }
-        .buttonStyle(.borderless)
-        .disabled(revealedLevel == 0 || loadingLevel != nil)
     }
 
     private var revealedText: String {
@@ -135,19 +154,23 @@ struct HintPanelView: View {
         }
     }
 
-    private func refresh() {
+    private func refresh(modelOverride: String? = nil) {
         guard revealedLevel > 0, loadingLevel == nil else { return }
-        fetch(revealedLevel) {}
+        fetch(revealedLevel, modelOverride: modelOverride) {}
     }
 
-    private func fetch(_ level: Int, onSuccess: @escaping () -> Void) {
+    private func fetch(_ level: Int, modelOverride: String? = nil, onSuccess: @escaping () -> Void) {
         loadingLevel = level
         errorMessage = nil
         let drawing = currentDrawing()
         Task {
             defer { loadingLevel = nil }
             do {
-                try await HintService.requestHint(level: level, problem: problem, drawing: drawing, context: modelContext)
+                try await HintService.requestHint(level: level,
+                                                  problem: problem,
+                                                  drawing: drawing,
+                                                  context: modelContext,
+                                                  modelOverride: modelOverride)
                 onSuccess()
             } catch {
                 errorMessage = error.localizedDescription

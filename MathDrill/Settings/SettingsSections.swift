@@ -8,6 +8,7 @@ struct StudySettingsSection: View {
     @AppStorage(PrefKey.excludeHighlighterInGrading) private var excludeHighlighterInGrading = true
     @AppStorage(PrefKey.allowFingerDrawing) private var allowFingerDrawing = false
     @AppStorage(PrefKey.showTimer) private var showTimer = true
+    @AppStorage(PrefKey.fastGradeWithOCRModel) private var fastGradeWithOCRModel = true
 
     var body: some View {
         Section {
@@ -17,12 +18,18 @@ struct StudySettingsSection: View {
                     value: $overtimeMultiStepMinutes, in: 1...90)
             Toggle("힌트·채점 때 OCR 텍스트만 전송", isOn: $sendOCRTextOnly)
             Toggle("채점 이미지에서 형광펜 제외", isOn: $excludeHighlighterInGrading)
+            Toggle("빠른 채점 (OCR 모델 1차)", isOn: $fastGradeWithOCRModel)
             Toggle("손가락으로 필기 (기본은 Apple Pencil 전용)", isOn: $allowFingerDrawing)
             Toggle("풀이 중 타이머 표시", isOn: $showTimer)
         } header: {
             Text("풀이 기본값")
         } footer: {
-            Text("OCR 텍스트만 전송을 켜도 OCR 텍스트가 없거나 그림이 있는 문제는 이미지를 보냅니다.")
+            Text("""
+            OCR 텍스트만 전송을 켜도 OCR 텍스트가 없거나 그림이 있는 문제는 이미지를 보냅니다.
+            빠른 채점: 빠른 정답표가 연결된 비서술형 문제는 OCR 모델이 필기에서 최종 답만 읽고(정답은 보내지 않음) 앱이 직접 비교합니다. \
+            확실히 같을 때만 바로 정답 처리하고, 다르거나 애매하거나 찝찝 △·시간초과면 튜터 모델이 채점합니다. \
+            빠른 정답은 풀이 과정을 검사하지 않습니다.
+            """)
         }
     }
 }

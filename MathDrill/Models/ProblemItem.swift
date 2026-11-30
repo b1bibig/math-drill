@@ -19,6 +19,8 @@ final class ProblemItem {
     var drawingRelativePath: String?
     var createdAt: Date
     var lastOpenedAt: Date?
+    /// Bound from the book's quick answer key by `AnswerKeyBinder.rebindAll(book:)`; nil when unbound.
+    var officialAnswer: String?
 
     @Relationship(deleteRule: .cascade, inverse: \AttemptRecord.problem)
     var attempts: [AttemptRecord] = []

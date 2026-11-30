@@ -24,6 +24,7 @@ private struct APISettingsSection: View {
     @AppStorage(PrefKey.baseURL) private var baseURL = ""
     @AppStorage(PrefKey.ocrModel) private var ocrModel = ""
     @AppStorage(PrefKey.tutorModel) private var tutorModel = ""
+    @AppStorage(PrefKey.deepModel) private var deepModel = ""
 
     @State private var apiKeyInput = ""
     @State private var storedKeySuffix: String?
@@ -51,12 +52,19 @@ private struct APISettingsSection: View {
             TextField("튜터 모델 (힌트·채점)", text: $tutorModel)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+            TextField("정밀 모델 (선택 · 비우면 사용 안 함)", text: $deepModel)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
 
             connectionTestRow
         } header: {
             Text("API (OpenAI 호환)")
         } footer: {
-            Text("API 키는 기기 Keychain에만 저장됩니다. 연결 테스트는 OCR 모델에 max_tokens 1로 짧게 요청합니다.")
+            Text("""
+            API 키는 기기 Keychain에만 저장됩니다. 연결 테스트는 OCR 모델에 max_tokens 1로 짧게 요청합니다.
+            정밀 모델(예: Opus급)을 넣으면 채점 결과와 힌트 창에 '정밀 모델로 다시…' 버튼이 생기고, 누를 때만 1회 호출합니다 \
+            (회당 약 100~200원, 응답까지 최대 4분). 참고로 OCR 모델 빠른 채점은 회당 1원 미만, 튜터 채점은 회당 약 30~50원입니다.
+            """)
         }
         .onAppear(perform: refreshStoredKey)
     }

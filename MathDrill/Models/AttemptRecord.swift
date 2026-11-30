@@ -30,6 +30,8 @@ final class AttemptRecord {
     var timeFeedback: String?
     var gradedAt: Date?
     var gradingModel: String?
+    /// `GradingTier` raw value (fast / tutor / deep); nil for attempts graded before v0.3.0 (tutor).
+    var gradingTierRaw: String?
 
     init(openedAt: Date, overtimeLimitSeconds: Double) {
         self.id = UUID()
@@ -40,6 +42,11 @@ final class AttemptRecord {
     var verdict: Verdict? {
         get { verdictRaw.flatMap(Verdict.init(rawValue:)) }
         set { verdictRaw = newValue?.rawValue }
+    }
+
+    var gradingTier: GradingTier? {
+        get { gradingTierRaw.flatMap(GradingTier.init(rawValue:)) }
+        set { gradingTierRaw = newValue?.rawValue }
     }
 
     var conceptTags: [String] {

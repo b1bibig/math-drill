@@ -113,6 +113,8 @@ enum ProblemCropService {
                 problem.book = book
             }
         }
+        // Numbers may have changed or problems appeared: rebind the whole book from its answer key.
+        AnswerKeyBinder.rebindAll(book: book)
         try context.save()
     }
 
@@ -164,6 +166,7 @@ enum ProblemCropService {
             problem.book = book
             saved += 1
         }
+        AnswerKeyBinder.rebindAll(book: book)
         try context.save()
         return saved
     }
