@@ -20,6 +20,9 @@ enum PrefKey {
     static let breakMinutes = "break.minutes"
     static let breakForceLock = "break.forceLock"
     static let breakReportCount = "break.reportCount"
+    /// Break end time (seconds since 1970) so the countdown survives backgrounding and relaunch.
+    static let breakEndsAt = "break.endsAt"
+    static let breakReportAttemptIDs = "break.reportAttemptIDs"
 }
 
 enum AppPreferences {
@@ -56,6 +59,15 @@ enum AppPreferences {
 
     static var sendOCRTextOnly: Bool { defaults.bool(forKey: PrefKey.sendOCRTextOnly) }
     static var excludeHighlighterInGrading: Bool { defaults.bool(forKey: PrefKey.excludeHighlighterInGrading) }
+
+    static var breakEnabled: Bool { defaults.bool(forKey: PrefKey.breakEnabled) }
+    static var breakUnit: BreakUnit {
+        BreakUnit(rawValue: defaults.string(forKey: PrefKey.breakUnit) ?? "") ?? .problems
+    }
+    static var breakInterval: Int { max(1, defaults.integer(forKey: PrefKey.breakInterval)) }
+    static var breakMinutes: Int { max(1, defaults.integer(forKey: PrefKey.breakMinutes)) }
+    static var breakHardLock: Bool { defaults.bool(forKey: PrefKey.breakForceLock) }
+    static var breakReportCount: Int { max(1, defaults.integer(forKey: PrefKey.breakReportCount)) }
 
     static func overtimeLimitSeconds(isMultiStep: Bool) -> Double {
         let key = isMultiStep ? PrefKey.overtimeMultiStepMinutes : PrefKey.overtimeDefaultMinutes

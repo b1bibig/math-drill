@@ -5,14 +5,24 @@ struct SolveToolbarActions {
     var redo: () -> Void
     var clear: () -> Void
     var toggleUneasy: () -> Void
+    var hint: () -> Void
+    var submit: () -> Void
     var previous: () -> Void
     var next: () -> Void
+}
+
+enum SubmitButtonState {
+    case ready
+    case grading
+    case graded(Verdict?)
 }
 
 struct SolveToolbar: View {
     @Binding var tool: CanvasTool
     @Binding var allowsFingerDrawing: Bool
     let isUneasy: Bool
+    let isHintPanelVisible: Bool
+    let submitState: SubmitButtonState
     let canGoPrevious: Bool
     let canGoNext: Bool
     let actions: SolveToolbarActions
@@ -30,7 +40,7 @@ struct SolveToolbar: View {
             .help("손가락으로 그리기")
             uneasyButton
             Spacer(minLength: 4)
-            tutorStubButtons
+            tutorButtons
             Divider().frame(height: 26)
             navigationButtons
         }
@@ -87,20 +97,37 @@ struct SolveToolbar: View {
         .tint(isUneasy ? Color.orange : Color.gray)
     }
 
-    // Hint and submit arrive in M2; the slots stay visible so the layout doesn't shift later.
-    private var tutorStubButtons: some View {
+    private var tutorButtons: some View {
         HStack(spacing: 4) {
-            Button {
-            } label: {
-                Label("힌트", systemImage: "lightbulb")
+            Button(action: actions.hint) {
+                Label("힌트", systemImage: isHintPanelVisible ? "lightbulb.fill" : "lightbulb")
             }
-            Button {
-            } label: {
+            .buttonStyle(.bordered)
+            .tint(isHintPanelVisible ? Color.orange : Color.accentColor)
+            submitButton
+        }
+    }
+
+    @ViewBuilder
+    private var submitButton: some View {
+        switch submitState {
+        case .ready:
+            Button(action: actions.submit) {
                 Label("제출", systemImage: "checkmark.seal")
             }
+            .buttonStyle(.borderedProminent)
+        case .grading:
+            Button(action: actions.submit) {
+                Label("채점 중", systemImage: "hourglass")
+            }
+            .buttonStyle(.bordered)
+        case .graded(let verdict):
+            Button(action: actions.submit) {
+                Label(verdict?.label ?? "결과", systemImage: verdict?.symbol ?? "doc.text.magnifyingglass")
+            }
+            .buttonStyle(.bordered)
+            .tint(verdict?.tint ?? Color.accentColor)
         }
-        .buttonStyle(.bordered)
-        .disabled(true)
     }
 
     private var navigationButtons: some View {

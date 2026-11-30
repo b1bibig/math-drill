@@ -22,7 +22,7 @@ struct StudySettingsSection: View {
         } header: {
             Text("풀이 기본값")
         } footer: {
-            Text("OCR 텍스트만 전송을 켜도 OCR 텍스트가 없는 문제는 이미지를 보냅니다.")
+            Text("OCR 텍스트만 전송을 켜도 OCR 텍스트가 없거나 그림이 있는 문제는 이미지를 보냅니다.")
         }
     }
 }
@@ -57,7 +57,7 @@ struct BreakSettingsSection: View {
         } header: {
             Text("휴식 컨트롤러")
         } footer: {
-            Text("설정은 지금 저장되고, 휴식 화면은 다음 업데이트(M2)에서 동작합니다.")
+            Text("풀이 화면에서 기준 개수를 마치면 휴식 화면이 뜹니다. 남은 시간은 앱을 닫아도 유지됩니다.")
         }
     }
 }

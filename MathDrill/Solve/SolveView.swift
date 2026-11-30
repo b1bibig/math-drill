@@ -20,17 +20,29 @@ struct SolveView: View {
     @State private var displayMode: ProblemDisplayMode = .original
     @State private var isConfirmingClear = false
     @State private var dragStartHeight: Double?
+    @State private var isHintPanelVisible = false
+    @State private var revealedHintLevel = 0
+    @State private var gradingAttempt: AttemptRecord?
 
     private static let minimumPaneHeight: Double = 140
     private static let minimumCanvasHeight: Double = 260
+    /// Lets the grading sheet finish dismissing before a break cover may be presented from the root.
+    private static let sheetDismissDelayNanoseconds: UInt64 = 450_000_000
 
     init(problems: [ProblemItem], startProblemID: UUID) {
         self.problems = problems
         _index = State(initialValue: problems.firstIndex { $0.id == startProblemID } ?? 0)
     }
 
+    private var breaks: BreakController { BreakController.shared }
+    private var grading: GradingCenter { GradingCenter.shared }
+
     private var currentProblem: ProblemItem? {
         problems.indices.contains(index) ? problems[index] : nil
+    }
+
+    private var canGoNext: Bool {
+        index < problems.count - 1
     }
 
     private var title: String {
@@ -47,7 +59,7 @@ struct SolveView: View {
                 }
                 resizeHandle(total: proxy.size.height)
                 toolbarRow
-                PencilCanvasView(controller: canvasController, allowsFingerDrawing: allowsFingerDrawing)
+                canvasArea
             }
         }
         .navigationTitle(title)
@@ -65,14 +77,21 @@ struct SolveView: View {
             startSession()
         }
         .onDisappear {
-            finishSession()
+            finishSession(nextPageKey: nil)
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            if phase == .active && !breaks.isOnBreak {
                 session?.resume()
             } else {
                 session?.pause()
+            }
+        }
+        .onChange(of: breaks.isOnBreak) { _, isOnBreak in
+            if isOnBreak {
+                session?.pause()
+            } else if scenePhase == .active {
+                session?.resume()
             }
         }
         .onChange(of: tool) { _, newTool in
@@ -84,6 +103,29 @@ struct SolveView: View {
             Button("모두 지우기", role: .destructive) { canvasController.clear() }
             Button("취소", role: .cancel) {}
         }
+        .sheet(item: $gradingAttempt) { attempt in
+            GradingSheet(attempt: attempt,
+                         canGoNext: canGoNext,
+                         onRetry: { grading.grade(attempt, context: modelContext) },
+                         onNext: { dismissSheetThenGo(to: index + 1) },
+                         onClose: { gradingAttempt = nil })
+        }
+    }
+
+    private var canvasArea: some View {
+        ZStack(alignment: .topTrailing) {
+            PencilCanvasView(controller: canvasController, allowsFingerDrawing: allowsFingerDrawing)
+            if isHintPanelVisible, let problem = currentProblem {
+                HintPanelView(problem: problem,
+                              revealedLevel: $revealedHintLevel,
+                              currentDrawing: { canvasController.drawing },
+                              onRevealed: { level in noteHintUsed(level) },
+                              onClose: { isHintPanelVisible = false })
+                    .padding(12)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: isHintPanelVisible)
     }
 
     private var toolbarRow: some View {
@@ -91,8 +133,10 @@ struct SolveView: View {
             SolveToolbar(tool: $tool,
                          allowsFingerDrawing: $allowsFingerDrawing,
                          isUneasy: session?.attempt.markedUneasy ?? false,
+                         isHintPanelVisible: isHintPanelVisible,
+                         submitState: submitState,
                          canGoPrevious: index > 0,
-                         canGoNext: index < problems.count - 1,
+                         canGoNext: canGoNext,
                          actions: toolbarActions)
             if let session {
                 ElapsedTimeBadge(session: session, isVisible: showTimer)
@@ -101,12 +145,20 @@ struct SolveView: View {
         }
     }
 
+    private var submitState: SubmitButtonState {
+        guard let session, session.isSubmitted else { return .ready }
+        if grading.isGrading(session.attempt) { return .grading }
+        return .graded(session.attempt.verdict)
+    }
+
     private var toolbarActions: SolveToolbarActions {
         SolveToolbarActions(
             undo: { canvasController.undo() },
             redo: { canvasController.redo() },
             clear: { isConfirmingClear = true },
             toggleUneasy: { session?.toggleUneasy() },
+            hint: { isHintPanelVisible.toggle() },
+            submit: { submit() },
             previous: { goTo(index - 1) },
             next: { goTo(index + 1) }
         )
@@ -141,7 +193,38 @@ struct SolveView: View {
         return min(max(height, SolveView.minimumPaneHeight), upper)
     }
 
+    // MARK: - Tutor
+
+    private func noteHintUsed(_ level: Int) {
+        guard let attempt = session?.attempt else { return }
+        attempt.hintsUsed = max(attempt.hintsUsed, level)
+    }
+
+    /// First tap freezes the attempt and starts grading; later taps reopen the result.
+    private func submit() {
+        guard let session else { return }
+        if !session.isSubmitted {
+            session.submit(finalDrawing: canvasController.drawing)
+            grading.grade(session.attempt, context: modelContext)
+        } else if grading.failure(for: session.attempt) != nil && !grading.isGrading(session.attempt) {
+            grading.grade(session.attempt, context: modelContext)
+        }
+        gradingAttempt = session.attempt
+    }
+
+    private func dismissSheetThenGo(to newIndex: Int) {
+        gradingAttempt = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: SolveView.sheetDismissDelayNanoseconds)
+            goTo(newIndex)
+        }
+    }
+
     // MARK: - Session lifecycle
+
+    private static func pageKey(of problem: ProblemItem) -> String {
+        "\(problem.book?.id.uuidString ?? "-")#\(problem.pageIndex)"
+    }
 
     private func startSession() {
         guard session == nil, let problem = currentProblem else { return }
@@ -152,19 +235,28 @@ struct SolveView: View {
         canvasController.setTool(tool)
         canvasController.load(newSession.savedDrawing())
         session = newSession
+        if breaks.isOnBreak {
+            newSession.pause()
+        }
     }
 
-    private func finishSession() {
+    private func finishSession(nextPageKey: String?) {
         guard let current = session else { return }
         canvasController.onDrawingChanged = nil
-        current.finish(finalDrawing: canvasController.drawing)
+        let isCompleted = current.finish(finalDrawing: canvasController.drawing)
         session = nil
+        if isCompleted {
+            breaks.recordCompletion(attemptID: current.attempt.id,
+                                    pageKey: SolveView.pageKey(of: current.problem),
+                                    nextPageKey: nextPageKey)
+        }
     }
 
     private func goTo(_ newIndex: Int) {
         guard problems.indices.contains(newIndex), newIndex != index else { return }
-        finishSession()
+        finishSession(nextPageKey: SolveView.pageKey(of: problems[newIndex]))
         index = newIndex
+        revealedHintLevel = 0
         startSession()
     }
 }

@@ -10,6 +10,9 @@ final class SolveSession {
     let problem: ProblemItem
     let attempt: AttemptRecord
     private(set) var analyzer: StrokeTimingAnalyzer
+    /// After submission the attempt's timing is frozen; later ink only updates the problem's drawing file.
+    private(set) var isSubmitted = false
+    @ObservationIgnored private var submittedActiveSeconds: Double?
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private var latestDrawing: PKDrawing?
@@ -46,7 +49,7 @@ final class SolveSession {
     }
 
     func activeSeconds(now: Date) -> Double {
-        analyzer.activeSeconds(now: now)
+        submittedActiveSeconds ?? analyzer.activeSeconds(now: now)
     }
 
     func drawingChanged(_ drawing: PKDrawing) {
@@ -74,10 +77,39 @@ final class SolveSession {
         problem.isUneasy = attempt.markedUneasy
     }
 
-    /// Final bookkeeping when leaving the problem.
-    func finish(finalDrawing: PKDrawing) {
+    /// Freezes timing, snapshots the ink and closes the attempt so it can be graded.
+    func submit(finalDrawing: PKDrawing) {
+        guard !isSubmitted else { return }
         autosaveTask?.cancel()
         autosaveTask = nil
+        analyzer.resume()
+        _ = analyzer.observe(finalDrawing.strokes)
+        latestDrawing = finalDrawing
+        saveDrawingIfNeeded()
+        applyMetrics()
+        submittedActiveSeconds = analyzer.activeSeconds(now: Date())
+        attempt.closedAt = Date()
+        if !finalDrawing.strokes.isEmpty {
+            attempt.drawingSnapshotRelativePath = writeSnapshot(of: finalDrawing)
+        }
+        isSubmitted = true
+        try? context.save()
+    }
+
+    /// Final bookkeeping when leaving the problem. Returns false when the attempt was discarded as browsing.
+    @discardableResult
+    func finish(finalDrawing: PKDrawing) -> Bool {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        if isSubmitted {
+            latestDrawing = finalDrawing
+            saveDrawingIfNeeded()
+            if attempt.markedUneasy {
+                ReviewScheduler.apply(attempt, in: context)
+            }
+            try? context.save()
+            return true
+        }
         analyzer.resume()
         _ = analyzer.observe(finalDrawing.strokes)
         latestDrawing = finalDrawing
@@ -94,13 +126,18 @@ final class SolveSession {
             if !analyzer.intervals.isEmpty {
                 attempt.drawingSnapshotRelativePath = writeSnapshot(of: finalDrawing)
             }
+            if attempt.markedUneasy {
+                ReviewScheduler.apply(attempt, in: context)
+            }
         }
         try? context.save()
+        return !isEmptyAttempt
     }
 
     // MARK: - Private
 
     private func applyMetrics() {
+        guard !isSubmitted else { return }
         let metrics = analyzer.metrics()
         attempt.firstStrokeAt = metrics.firstStrokeAt
         attempt.lastStrokeAt = metrics.lastStrokeAt
