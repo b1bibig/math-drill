@@ -79,11 +79,10 @@ enum HintService {
         parts.append(.text("\(level)단계 힌트를 주세요."))
 
         let messages: [ChatMessage] = [.system(systemPrompt), .user(parts)]
-        // Deep (Opus-class) models reject `temperature`, so it is omitted entirely there.
+        // No `temperature`: current Claude models reject non-default sampling values (HTTP 400).
         let result = try await client.chat(model: model,
                                            messages: messages,
-                                           maxTokens: isDeep ? deepMaxTokens : maxTokens(for: level),
-                                           temperature: isDeep ? nil : 0)
+                                           maxTokens: isDeep ? deepMaxTokens : maxTokens(for: level))
         UsageRecorder.record(result, purpose: isDeep ? .deepHint : .hint, in: context)
 
         let content = ProblemTranscriber.cleaned(result.text)

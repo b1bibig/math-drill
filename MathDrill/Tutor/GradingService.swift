@@ -283,11 +283,10 @@ enum GradingService {
         parts.append(.text("위 풀이를 채점해 JSON으로만 답하세요."))
 
         let messages: [ChatMessage] = [.system(systemPrompt), .user(parts)]
-        // Deep (Opus-class) models reject `temperature`, so it is omitted entirely there.
+        // No `temperature`: current Claude models reject non-default sampling values (HTTP 400).
         let result = try await client.chat(model: model,
                                            messages: messages,
-                                           maxTokens: deep ? deepMaxTokens : maxTokens,
-                                           temperature: deep ? nil : 0)
+                                           maxTokens: deep ? deepMaxTokens : maxTokens)
         UsageRecorder.record(result, purpose: deep ? .deepGrading : .grading, in: context)
 
         let reply = try LenientJSON.decode(GradingReply.self, from: result.text)

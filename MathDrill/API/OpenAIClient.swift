@@ -107,7 +107,7 @@ final class OpenAIClient {
     func chat(model: String,
               messages: [ChatMessage],
               maxTokens: Int,
-              temperature: Double? = 0) async throws -> ChatResult {
+              temperature: Double? = nil) async throws -> ChatResult {
         var body: [String: Any] = [
             "model": model,
             "messages": messages.map { $0.jsonObject },

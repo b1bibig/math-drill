@@ -61,7 +61,7 @@ private struct APISettingsSection: View {
             Text("API (OpenAI 호환)")
         } footer: {
             Text("""
-            API 키는 기기 Keychain에만 저장됩니다. 연결 테스트는 OCR 모델에 max_tokens 1로 짧게 요청합니다.
+            API 키는 기기 Keychain에만 저장됩니다. 연결 테스트는 OCR 모델에 max_tokens 64로 짧게 요청합니다.
             정밀 모델(예: Opus급)을 넣으면 채점 결과와 힌트 창에 '정밀 모델로 다시…' 버튼이 생기고, 누를 때만 1회 호출합니다 \
             (회당 약 100~200원, 응답까지 최대 4분). 참고로 OCR 모델 빠른 채점은 회당 1원 미만, 튜터 채점은 회당 약 30~50원입니다.
             """)
@@ -154,7 +154,7 @@ private struct APISettingsSection: View {
                 let model = try APIConfiguration.requireOCRModel()
                 let result = try await client.chat(model: model,
                                                    messages: [.user([.text("ping")])],
-                                                   maxTokens: 1)
+                                                   maxTokens: 64)
                 UsageRecorder.record(result, purpose: .connectionTest, in: modelContext)
                 testSucceeded = true
                 testMessage = "연결 성공 · \(result.model) · \(String(format: "%.1f", result.latencySeconds))초"
