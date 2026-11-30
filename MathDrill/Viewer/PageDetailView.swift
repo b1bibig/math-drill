@@ -191,7 +191,7 @@ struct PageDetailView: View {
             do {
                 let client = try OpenAIClient.fromSettings()
                 let model = try APIConfiguration.requireOCRModel()
-                let (candidates, result) = try await PageSegmenter.segment(pageImage: pageImage,
+                let (candidates, result) = try await PageSegmenter.segment(page: pageImage,
                                                                          client: client,
                                                                          model: model)
                 UsageRecorder.record(result, purpose: .segmentation, in: modelContext)
