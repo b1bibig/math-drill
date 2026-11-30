@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="katex.min.css">
+<script src="katex.min.js"></script>
+<script src="auto-render.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font: -apple-system-body; color: #111; -webkit-text-size-adjust: 100%; }
+  #content { padding: 6px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; margin: 0.4em 0; }
+  @media (prefers-color-scheme: dark) { body { color: #eee; } }
+</style>
+</head>
+<body>
+<div id="content"></div>
+<script>
+  // Text is injected from Swift as a JSON-encoded string and set via textContent (never innerHTML).
+  function postHeight() {
+    var el = document.getElementById('content');
+    var h = Math.ceil(el.getBoundingClientRect().bottom);
+    var handlers = window.webkit && window.webkit.messageHandlers;
+    if (handlers && handlers.height) { handlers.height.postMessage(h); }
+  }
+
+  function renderContent(text) {
+    var el = document.getElementById('content');
+    el.textContent = text;
+    try {
+      renderMathInElement(el, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "\\[", right: "\\]", display: true },
+          { left: "\\(", right: "\\)", display: false },
+          { left: "$", right: "$", display: false }
+        ],
+        throwOnError: false
+      });
+    } catch (e) {
+      el.textContent = text;
+    }
+    postHeight();
+  }
+
+  window.addEventListener('resize', postHeight);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(postHeight); }
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - ".cc/**"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODE_VERSION: "16.4"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          if [ -d "/Applications/Xcode_${XCODE_VERSION}.app" ]; then
+            sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            echo "::warning::Xcode ${XCODE_VERSION} not found; using runner default"
+          fi
+          xcodebuild -version
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (unsigned, iphoneos Release)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MathDrill.xcodeproj \
+            -scheme MathDrill \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Verify app bundle
+        run: |
+          APP=build/Build/Products/Release-iphoneos/MathDrill.app
+          test -d "$APP"
+          test -f "$APP/KaTeX/template.html"
+          test -f "$APP/KaTeX/katex.min.js"
+          test -f "$APP/KaTeX/auto-render.min.js"
+          test -f "$APP/KaTeX/fonts/KaTeX_Main-Regular.woff2"
+          plutil -extract NSCameraUsageDescription raw "$APP/Info.plist"
+          plutil -extract MinimumOSVersion raw "$APP/Info.plist"
+
+      - name: Package IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/MathDrill.app out/Payload/
+          (cd out && zip -qry ../MathDrill.ipa Payload)
+          ls -lh MathDrill.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MathDrill-ipa
+          path: MathDrill.ipa
+          if-no-files-found: error
+
+      - name: Summarize errors
+        if: failure()
+        run: |
+          {
+            echo "## Build errors"
+            echo '```'
+            grep -E "error:|BUILD FAILED" build.log | head -n 80 || echo "(no build.log errors)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

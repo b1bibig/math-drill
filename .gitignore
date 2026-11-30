@@ -1,0 +1,22 @@
+# Xcode / XcodeGen output
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+out/
+Payload/
+*.ipa
+*.xcresult
+build.log
+
+# Local tooling
+.cc/
+.DS_Store
+.swiftpm/
+.build/
+
+# Secrets (never commit)
+*.xcconfig.local
+.env
+.env.*

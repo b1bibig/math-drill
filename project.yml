@@ -1,0 +1,63 @@
+name: MathDrill
+
+options:
+  bundleIdPrefix: dev.mathdrill
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ko
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "2"
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    ENABLE_PREVIEWS: "NO"
+
+targets:
+  MathDrill:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: MathDrill
+        excludes:
+          - Info.plist
+      # Folder reference keeps KaTeX/fonts/ intact so katex.min.css can resolve url(fonts/...).
+      - path: Resources/KaTeX
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.mathdrill.app
+        PRODUCT_NAME: MathDrill
+        INFOPLIST_FILE: MathDrill/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SUPPORTS_MACCATALYST: "NO"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: "NO"
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: PencilKit.framework
+      - sdk: PDFKit.framework
+      - sdk: SwiftData.framework
+      - sdk: CoreImage.framework
+      - sdk: VisionKit.framework
+      - sdk: WebKit.framework
+
+schemes:
+  MathDrill:
+    build:
+      targets:
+        MathDrill: all
+    run:
+      config: Debug
+    archive:
+      config: Release
