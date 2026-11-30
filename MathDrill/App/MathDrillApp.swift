@@ -7,6 +7,7 @@ struct MathDrillApp: App {
 
     init() {
         AppPreferences.registerDefaults()
+        AppPreferences.migrateIfNeeded()
     }
 
     var body: some Scene {

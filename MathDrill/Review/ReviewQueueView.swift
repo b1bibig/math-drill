@@ -8,6 +8,8 @@ extension ReviewReason {
         case .partial: return "부분 정답"
         case .uneasy: return "찝찝 △"
         case .overtime: return "시간초과"
+        case .unfinished: return "미완성"
+        case .hinted: return "힌트 사용"
         }
     }
 
@@ -17,6 +19,8 @@ extension ReviewReason {
         case .partial: return .orange
         case .uneasy: return .yellow
         case .overtime: return .purple
+        case .unfinished: return .pink
+        case .hinted: return .teal
         }
     }
 }

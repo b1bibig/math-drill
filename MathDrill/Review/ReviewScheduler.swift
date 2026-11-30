@@ -56,6 +56,7 @@ enum ReviewScheduler {
             let item = ReviewItem(reason: reason, dueAt: firstDue)
             context.insert(item)
             item.problem = problem
+            item.fillPageFields(from: problem)
             return item
         }
 

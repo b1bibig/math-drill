@@ -21,7 +21,7 @@ struct LibraryView: View {
                 .navigationTitle("서재")
                 .toolbar { toolbarContent }
                 .navigationDestination(for: StudyBook.self) { book in
-                    BookDetailView(book: book)
+                    PDFWorkbookView(book: book)
                 }
         }
         .fileImporter(isPresented: $isImporterPresented,
@@ -47,7 +47,7 @@ struct LibraryView: View {
             Button("삭제", role: .destructive) { deletePendingBook() }
             Button("취소", role: .cancel) { bookPendingDeletion = nil }
         } message: {
-            Text("PDF, 잘라낸 문제, 필기, 풀이 기록이 모두 삭제됩니다.")
+            Text("PDF, 페이지 필기, 잘라낸 문제, 풀이·채점·복습 기록이 모두 삭제됩니다.")
         }
     }
 
@@ -165,6 +165,13 @@ struct LibraryView: View {
         guard let book = bookPendingDeletion else { return }
         bookPendingDeletion = nil
         BookFileCleaner.deleteFiles(of: book)
+        // Page-based review items have no relationship to the book, so cascade misses them.
+        let bookID: UUID? = book.id
+        let reviews = FetchDescriptor<ReviewItem>(predicate: #Predicate<ReviewItem> { item in item.bookID == bookID })
+        for item in (try? modelContext.fetch(reviews)) ?? [] where item.problem == nil {
+            FileStore.delete(item.reviewDrawingRelativePath)
+            modelContext.delete(item)
+        }
         let pdfPath = book.pdfRelativePath
         modelContext.delete(book)
         try? modelContext.save()
@@ -177,6 +184,15 @@ enum BookFileCleaner {
         for problem in book.problems {
             deleteFiles(of: problem)
         }
+        for page in book.pages ?? [] {
+            for grading in page.gradings ?? [] {
+                FileStore.delete(grading.snapshotDrawingRelativePath)
+            }
+            for hint in page.hints ?? [] {
+                FileStore.delete(hint.drawingSnapshotRelativePath)
+            }
+        }
+        FileStore.delete(PageWork.drawingFolder(bookID: book.id))
         FileStore.delete(book.pdfRelativePath)
     }
 
@@ -218,7 +234,7 @@ private struct BookCardView: View {
             Text(book.title)
                 .font(.headline)
                 .lineLimit(2)
-            Text("\(book.pageCount)쪽 · 문제 \(book.problems.count)개")
+            Text("\(book.pageCount)쪽 · 푼 쪽 \(book.pageIndexesWithInk.count) · 최근 p.\(book.lastPageIndex + 1)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

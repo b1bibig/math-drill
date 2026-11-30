@@ -18,6 +18,10 @@ final class StudyBook {
     @Relationship(deleteRule: .cascade, inverse: \ProblemItem.book)
     var problems: [ProblemItem] = []
 
+    /// v1.0 page work (ink, timing, gradings, hints). Optional so the v0.3 store migrates lightly.
+    @Relationship(deleteRule: .cascade, inverse: \PageWork.book)
+    var pages: [PageWork]? = []
+
     init(title: String, sourceKind: BookSourceKind, pdfRelativePath: String, pageCount: Int) {
         self.id = UUID()
         self.title = title
@@ -34,6 +38,11 @@ final class StudyBook {
 
     var sortedProblems: [ProblemItem] {
         problems.sorted { $0.sortKey < $1.sortKey }
+    }
+
+    /// Page indexes that already have ink.
+    var pageIndexesWithInk: Set<Int> {
+        Set((pages ?? []).filter { $0.strokeCount > 0 }.map { $0.pageIndex })
     }
 
     func problems(onPage pageIndex: Int) -> [ProblemItem] {

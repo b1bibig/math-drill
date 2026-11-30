@@ -5,6 +5,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             APISettingsSection()
+            CanvasSettingsSection()
             StudySettingsSection()
             BreakSettingsSection()
             UsageSettingsSection()

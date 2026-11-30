@@ -40,14 +40,13 @@ struct StrokeTimingAnalyzer {
     mutating func observe(_ strokes: [PKStroke]) -> Bool {
         var added = false
         for stroke in strokes {
-            let start = stroke.path.creationDate
+            let interval = StrokeTimeline.interval(of: stroke)
             // Strokes restored from an earlier attempt belong to that attempt.
-            guard start >= openedAt else { continue }
-            let key = Int64((start.timeIntervalSinceReferenceDate * 1000).rounded())
+            guard interval.start >= openedAt else { continue }
+            let key = StrokeTimeline.key(of: stroke)
             guard !seenStrokeKeys.contains(key) else { continue }
             seenStrokeKeys.insert(key)
-            let duration = max(0, stroke.path.last?.timeOffset ?? 0)
-            intervals.append(StrokeInterval(start: start, end: start.addingTimeInterval(duration)))
+            intervals.append(interval)
             added = true
         }
         if added {
@@ -69,19 +68,11 @@ struct StrokeTimingAnalyzer {
 
     func pausedSeconds(from start: Date, to end: Date) -> Double {
         guard end > start else { return 0 }
-        var total: Double = 0
         var all = pauses
         if let open = pauseStartedAt, end > open {
             all.append(DateInterval(start: open, end: end))
         }
-        for pause in all {
-            let overlapStart = max(pause.start, start)
-            let overlapEnd = min(pause.end, end)
-            if overlapEnd > overlapStart {
-                total += overlapEnd.timeIntervalSince(overlapStart)
-            }
-        }
-        return total
+        return StrokeTimeline.pausedSeconds(in: all, from: start, to: end)
     }
 
     /// Foreground time since the problem was opened.
@@ -109,22 +100,17 @@ struct StrokeTimingAnalyzer {
         let read = max(0, first.start.timeIntervalSince(openedAt) - pausedSeconds(from: openedAt, to: first.start))
         let solve = max(0, lastEnd.timeIntervalSince(first.start) - pausedSeconds(from: first.start, to: lastEnd))
 
-        var stallCount = 0
-        var stallSeconds: Double = 0
-        var furthestEnd = first.end
-        for interval in intervals.dropFirst() {
-            let rawGap = interval.start.timeIntervalSince(furthestEnd)
-            if rawGap > 0 {
-                let gap = rawGap - pausedSeconds(from: furthestEnd, to: interval.start)
-                if gap >= StrokeTimingAnalyzer.stallThreshold {
-                    stallCount += 1
-                    stallSeconds += gap
-                }
-            }
-            if interval.end > furthestEnd {
-                furthestEnd = interval.end
-            }
+        var allPauses = pauses
+        if let open = pauseStartedAt, now > open {
+            allPauses.append(DateInterval(start: open, end: now))
         }
+        // Same gap rule as before v1.0 (no idle cutoff), now shared with the page timer.
+        let summary = StrokeTimeline.summarize(intervals,
+                                               pauses: allPauses,
+                                               stallThreshold: StrokeTimingAnalyzer.stallThreshold,
+                                               idleCutoff: nil)
+        let stallCount = summary.stallCount
+        let stallSeconds = summary.stallSeconds
 
         return StrokeTimingMetrics(firstStrokeAt: first.start,
                                    lastStrokeAt: lastEnd,
@@ -135,5 +121,85 @@ struct StrokeTimingAnalyzer {
                                    strokeCount: intervals.count,
                                    pausedSeconds: paused,
                                    activeSeconds: active)
+    }
+}
+
+/// Pure stroke-timestamp math shared by the per-problem analyzer (v0.x) and the per-page timer (v1.0).
+/// Everything is derived from `PKStroke.path.creationDate` and the last point's `timeOffset`,
+/// which PencilKit keeps inside the saved drawing, so timing survives relaunches.
+enum StrokeTimeline {
+    struct Summary: Equatable {
+        var firstStrokeAt: Date?
+        var lastStrokeAt: Date?
+        /// Pen-on-paper time plus short thinking gaps (< stall threshold) between strokes.
+        var writingSeconds: Double = 0
+        var stallCount = 0
+        var stallSeconds: Double = 0
+        var strokeCount = 0
+    }
+
+    static let stallThreshold: TimeInterval = 25
+    /// Gaps longer than this are "away from the page", not a stall.
+    static let idleCutoff: TimeInterval = 300
+
+    static func interval(of stroke: PKStroke) -> StrokeInterval {
+        let start = stroke.path.creationDate
+        let duration = max(0, stroke.path.last?.timeOffset ?? 0)
+        return StrokeInterval(start: start, end: start.addingTimeInterval(duration))
+    }
+
+    /// Millisecond creation time; pieces of a stroke split by the bitmap eraser share it, so they count once.
+    static func key(of stroke: PKStroke) -> Int64 {
+        Int64((stroke.path.creationDate.timeIntervalSinceReferenceDate * 1000).rounded())
+    }
+
+    static func pausedSeconds(in pauses: [DateInterval], from start: Date, to end: Date) -> Double {
+        guard end > start else { return 0 }
+        var total: Double = 0
+        for pause in pauses {
+            let overlapStart = max(pause.start, start)
+            let overlapEnd = min(pause.end, end)
+            if overlapEnd > overlapStart {
+                total += overlapEnd.timeIntervalSince(overlapStart)
+            }
+        }
+        return total
+    }
+
+    /// Gap rule: < `stallThreshold` counts as writing, up to `idleCutoff` is a stall, longer is ignored.
+    /// Paused time (background, breaks) is removed from every gap first. `idleCutoff == nil` keeps every long gap a stall.
+    static func summarize(_ unsorted: [StrokeInterval],
+                          pauses: [DateInterval],
+                          stallThreshold: TimeInterval = StrokeTimeline.stallThreshold,
+                          idleCutoff: TimeInterval? = StrokeTimeline.idleCutoff) -> Summary {
+        let intervals = unsorted.sorted { $0.start < $1.start }
+        guard let first = intervals.first else { return Summary() }
+
+        var summary = Summary()
+        summary.firstStrokeAt = first.start
+        summary.strokeCount = intervals.count
+        summary.writingSeconds = first.end.timeIntervalSince(first.start)
+        var furthestEnd = first.end
+        for interval in intervals.dropFirst() {
+            let rawGap = interval.start.timeIntervalSince(furthestEnd)
+            if rawGap > 0 {
+                let gap = max(0, rawGap - pausedSeconds(in: pauses, from: furthestEnd, to: interval.start))
+                if gap < stallThreshold {
+                    summary.writingSeconds += gap
+                } else if idleCutoff.map({ gap <= $0 }) ?? true {
+                    summary.stallCount += 1
+                    summary.stallSeconds += gap
+                }
+            }
+            let busyStart = max(interval.start, furthestEnd)
+            if interval.end > busyStart {
+                summary.writingSeconds += interval.end.timeIntervalSince(busyStart)
+            }
+            if interval.end > furthestEnd {
+                furthestEnd = interval.end
+            }
+        }
+        summary.lastStrokeAt = furthestEnd
+        return summary
     }
 }

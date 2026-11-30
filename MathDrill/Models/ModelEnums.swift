@@ -24,6 +24,10 @@ enum ReviewReason: String, CaseIterable {
     case partial
     case uneasy
     case overtime
+    /// v1.0: work stopped before a final answer.
+    case unfinished
+    /// v1.0: correct, but only after the level-3 hint.
+    case hinted
 }
 
 enum APICallPurpose: String, CaseIterable {
@@ -36,6 +40,12 @@ enum APICallPurpose: String, CaseIterable {
     case fastGrading
     case deepGrading
     case deepHint
+    // v1.0 page workflow
+    case pageExtract
+    case pageGrading
+    case pageDeepGrading
+    case pageHint
+    case pageDeepHint
 
     var label: String {
         switch self {
@@ -48,6 +58,11 @@ enum APICallPurpose: String, CaseIterable {
         case .fastGrading: return "빠른 채점"
         case .deepGrading: return "정밀 채점"
         case .deepHint: return "정밀 힌트"
+        case .pageExtract: return "페이지 답 추출"
+        case .pageGrading: return "페이지 채점"
+        case .pageDeepGrading: return "페이지 정밀 채점"
+        case .pageHint: return "페이지 힌트"
+        case .pageDeepHint: return "페이지 정밀 힌트"
         }
     }
 }

@@ -8,12 +8,16 @@ actor PageImageStore {
 
     static let thumbnailLongSide: CGFloat = 320
     static let pageLongSide: CGFloat = 2000
+    /// Background of the PDF workbook canvas (~2400x3400 RGBA ≈ 32MB decoded).
+    static let workbookLongSide: CGFloat = 2400
 
     private var documents: [String: PDFDocument] = [:]
     private let memory = NSCache<NSString, UIImage>()
 
     init() {
         memory.countLimit = 60
+        // Cost = decoded bytes, so a few full-size workbook pages cannot crowd out memory.
+        memory.totalCostLimit = 160 * 1024 * 1024
     }
 
     func pageCount(pdfRelativePath: String) -> Int {
@@ -25,28 +29,60 @@ actor PageImageStore {
                pageIndex: Int,
                longSide: CGFloat,
                whitened: Bool) -> UIImage? {
-        let key = "\(cacheKey)-p\(pageIndex)-\(Int(longSide))\(whitened ? "-w" : "")"
+        let key = PageImageStore.key(cacheKey: cacheKey, pageIndex: pageIndex, longSide: longSide, whitened: whitened)
         if let cached = memory.object(forKey: key as NSString) {
             return cached
         }
 
         let diskURL = FileStore.cacheURL(subfolder: "Pages", fileName: key + ".jpg")
         if let data = try? Data(contentsOf: diskURL), let image = UIImage(data: data) {
-            memory.setObject(image, forKey: key as NSString)
+            remember(image, forKey: key)
             return image
         }
 
+        guard let rendered = renderToDisk(pdfRelativePath: pdfRelativePath, pageIndex: pageIndex,
+                                          longSide: longSide, whitened: whitened, diskURL: diskURL) else { return nil }
+        remember(rendered, forKey: key)
+        return rendered
+    }
+
+    /// Renders into the disk cache only (no memory), so flipping to a neighbor page is a JPEG decode.
+    func prefetch(pdfRelativePath: String,
+                  cacheKey: String,
+                  pageIndex: Int,
+                  longSide: CGFloat,
+                  whitened: Bool) {
+        let key = PageImageStore.key(cacheKey: cacheKey, pageIndex: pageIndex, longSide: longSide, whitened: whitened)
+        guard memory.object(forKey: key as NSString) == nil else { return }
+        let diskURL = FileStore.cacheURL(subfolder: "Pages", fileName: key + ".jpg")
+        guard !FileManager.default.fileExists(atPath: diskURL.path) else { return }
+        _ = renderToDisk(pdfRelativePath: pdfRelativePath, pageIndex: pageIndex,
+                         longSide: longSide, whitened: whitened, diskURL: diskURL)
+    }
+
+    private static func key(cacheKey: String, pageIndex: Int, longSide: CGFloat, whitened: Bool) -> String {
+        "\(cacheKey)-p\(pageIndex)-\(Int(longSide))\(whitened ? "-w" : "")"
+    }
+
+    private func remember(_ image: UIImage, forKey key: String) {
+        let cost = Int(image.size.width * image.scale * image.size.height * image.scale * 4)
+        memory.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
+    private func renderToDisk(pdfRelativePath: String,
+                              pageIndex: Int,
+                              longSide: CGFloat,
+                              whitened: Bool,
+                              diskURL: URL) -> UIImage? {
         guard let document = document(for: pdfRelativePath),
               let page = document.page(at: pageIndex) else { return nil }
         var rendered = PageImageStore.render(page: page, longSide: longSide)
         if whitened, let flattened = FlatFieldWhitener.whiten(rendered) {
             rendered = flattened
         }
-
         if let data = rendered.jpegData(compressionQuality: 0.85) {
             try? data.write(to: diskURL, options: .atomic)
         }
-        memory.setObject(rendered, forKey: key as NSString)
         return rendered
     }
 

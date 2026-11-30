@@ -26,6 +26,39 @@ enum PrefKey {
     /// Break end time (seconds since 1970) so the countdown survives backgrounding and relaunch.
     static let breakEndsAt = "break.endsAt"
     static let breakReportAttemptIDs = "break.reportAttemptIDs"
+
+    // v1.0 PDF workbook
+    /// `CanvasInputMode` raw value.
+    static let canvasInputMode = "canvas.inputMode"
+    /// Shows the on-canvas input diagnostics HUD (touch type, drawing policy, zoom, stroke count).
+    static let canvasShowDiagnostics = "canvas.showDiagnostics"
+    /// Drops red ink from grading images (for students who mark their own work in red).
+    static let excludeRedInkInGrading = "grading.excludeRedInk"
+    /// O/△/X badges drawn on the PDF page after grading.
+    static let workbookShowBadges = "workbook.showBadges"
+    /// `PageWork.id`s of the pages finished just before the current break.
+    static let breakReportPageIDs = "break.reportPageIDs"
+
+    // One-time migrations
+    static let migratedInputModeV1 = "migration.v1.inputMode"
+    static let storeBackedUpPreV1 = "migration.v1.storeBackup"
+}
+
+/// How the workbook canvas treats finger vs. Apple Pencil input.
+enum CanvasInputMode: String, CaseIterable {
+    /// Any input draws until an Apple Pencil touch is seen on this screen; then pencil only (fingers scroll).
+    /// Resets every time the workbook opens, so a third-party stylus (reported as a finger) is never locked out.
+    case auto
+    case pencilOnly
+    case anyInput
+
+    var label: String {
+        switch self {
+        case .auto: return "자동"
+        case .pencilOnly: return "펜슬 전용"
+        case .anyInput: return "손가락 허용"
+        }
+    }
 }
 
 enum AppPreferences {
@@ -48,8 +81,24 @@ enum AppPreferences {
             PrefKey.breakInterval: 5,
             PrefKey.breakMinutes: 5,
             PrefKey.breakForceLock: false,
-            PrefKey.breakReportCount: 5
+            PrefKey.breakReportCount: 5,
+            PrefKey.canvasInputMode: CanvasInputMode.auto.rawValue,
+            PrefKey.canvasShowDiagnostics: false,
+            PrefKey.excludeRedInkInGrading: false,
+            PrefKey.workbookShowBadges: true
         ])
+    }
+
+    /// One-time preference moves for v1.0. Call after `registerDefaults()`.
+    static func migrateIfNeeded() {
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: PrefKey.migratedInputModeV1) {
+            // Registered default is false, so only an explicit "finger drawing on" carries over.
+            if defaults.bool(forKey: PrefKey.allowFingerDrawing) {
+                defaults.set(CanvasInputMode.anyInput.rawValue, forKey: PrefKey.canvasInputMode)
+            }
+            defaults.set(true, forKey: PrefKey.migratedInputModeV1)
+        }
     }
 
     private static var defaults: UserDefaults { .standard }
@@ -79,6 +128,11 @@ enum AppPreferences {
     static var breakMinutes: Int { max(1, defaults.integer(forKey: PrefKey.breakMinutes)) }
     static var breakHardLock: Bool { defaults.bool(forKey: PrefKey.breakForceLock) }
     static var breakReportCount: Int { max(1, defaults.integer(forKey: PrefKey.breakReportCount)) }
+
+    static var canvasInputMode: CanvasInputMode {
+        CanvasInputMode(rawValue: defaults.string(forKey: PrefKey.canvasInputMode) ?? "") ?? .auto
+    }
+    static var excludeRedInkInGrading: Bool { defaults.bool(forKey: PrefKey.excludeRedInkInGrading) }
 
     static func overtimeLimitSeconds(isMultiStep: Bool) -> Double {
         let key = isMultiStep ? PrefKey.overtimeMultiStepMinutes : PrefKey.overtimeDefaultMinutes

@@ -6,7 +6,7 @@ struct StudySettingsSection: View {
     @AppStorage(PrefKey.overtimeMultiStepMinutes) private var overtimeMultiStepMinutes = 8
     @AppStorage(PrefKey.sendOCRTextOnly) private var sendOCRTextOnly = false
     @AppStorage(PrefKey.excludeHighlighterInGrading) private var excludeHighlighterInGrading = true
-    @AppStorage(PrefKey.allowFingerDrawing) private var allowFingerDrawing = false
+    @AppStorage(PrefKey.excludeRedInkInGrading) private var excludeRedInkInGrading = false
     @AppStorage(PrefKey.showTimer) private var showTimer = true
     @AppStorage(PrefKey.fastGradeWithOCRModel) private var fastGradeWithOCRModel = true
 
@@ -18,8 +18,8 @@ struct StudySettingsSection: View {
                     value: $overtimeMultiStepMinutes, in: 1...90)
             Toggle("힌트·채점 때 OCR 텍스트만 전송", isOn: $sendOCRTextOnly)
             Toggle("채점 이미지에서 형광펜 제외", isOn: $excludeHighlighterInGrading)
+            Toggle("채점 이미지에서 빨간펜 제외 (스스로 채점한 표시)", isOn: $excludeRedInkInGrading)
             Toggle("빠른 채점 (OCR 모델 1차)", isOn: $fastGradeWithOCRModel)
-            Toggle("손가락으로 필기 (기본은 Apple Pencil 전용)", isOn: $allowFingerDrawing)
             Toggle("풀이 중 타이머 표시", isOn: $showTimer)
         } header: {
             Text("풀이 기본값")
@@ -34,37 +34,54 @@ struct StudySettingsSection: View {
     }
 }
 
+struct CanvasSettingsSection: View {
+    @AppStorage(PrefKey.canvasInputMode) private var inputModeRaw = CanvasInputMode.auto.rawValue
+    @AppStorage(PrefKey.canvasShowDiagnostics) private var showDiagnostics = false
+
+    var body: some View {
+        Section {
+            Picker("입력 모드", selection: $inputModeRaw) {
+                ForEach(CanvasInputMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode.rawValue)
+                }
+            }
+            Toggle("필기 진단 HUD", isOn: $showDiagnostics)
+        } header: {
+            Text("필기")
+        } footer: {
+            Text("""
+            자동: 문제집을 열 때마다 손가락·펜 모두 필기로 시작하고, Apple Pencil 터치가 감지되면 그때부터 손가락은 스크롤만 합니다. \
+            서드파티 펜(손가락으로 인식됨)도 막히지 않습니다. 문제집 화면 툴바의 입력 모드 칩으로 그 자리에서 바꿀 수 있습니다.
+            필기 진단 HUD: 캔버스 왼쪽 위에 실제로 들어온 터치 종류, 필기 정책, 줌 배율, 획 수를 보여 줍니다. 필기가 안 될 때 원인을 찾는 용도입니다.
+            """)
+        }
+    }
+}
+
 struct BreakSettingsSection: View {
     @AppStorage(PrefKey.breakEnabled) private var breakEnabled = false
-    @AppStorage(PrefKey.breakUnit) private var breakUnitRaw = BreakUnit.problems.rawValue
     @AppStorage(PrefKey.breakInterval) private var breakInterval = 5
     @AppStorage(PrefKey.breakMinutes) private var breakMinutes = 5
     @AppStorage(PrefKey.breakForceLock) private var breakForceLock = false
     @AppStorage(PrefKey.breakReportCount) private var breakReportCount = 5
 
-    private var unitLabel: String {
-        (BreakUnit(rawValue: breakUnitRaw) ?? .problems).label
-    }
-
     var body: some View {
         Section {
             Toggle("휴식 컨트롤러 사용", isOn: $breakEnabled)
             Group {
-                Picker("기준", selection: $breakUnitRaw) {
-                    ForEach(BreakUnit.allCases, id: \.self) { unit in
-                        Text(unit.label).tag(unit.rawValue)
-                    }
-                }
-                Stepper("\(breakInterval)\(unitLabel)마다", value: $breakInterval, in: 1...50)
+                Stepper("\(breakInterval)페이지마다", value: $breakInterval, in: 1...50)
                 Stepper("휴식 \(breakMinutes)분", value: $breakMinutes, in: 1...30)
                 Toggle("강제 잠금 (3초 길게 눌러 비상 해제)", isOn: $breakForceLock)
-                Stepper("휴식 화면에 직전 \(breakReportCount)문제 리포트", value: $breakReportCount, in: 1...20)
+                Stepper("휴식 화면 리포트: 최대 \(breakReportCount)페이지", value: $breakReportCount, in: 1...20)
             }
             .disabled(!breakEnabled)
         } header: {
             Text("휴식 컨트롤러")
         } footer: {
-            Text("풀이 화면에서 기준 개수를 마치면 휴식 화면이 뜹니다. 남은 시간은 앱을 닫아도 유지됩니다.")
+            Text("""
+            한 페이지에서 새 획 20개 이상 + 필기 1분 이상(또는 채점)을 하고 다른 페이지로 넘어가면 1장으로 셉니다. \
+            같은 페이지는 한 번의 휴식 주기 안에서 한 번만 셉니다. 남은 휴식 시간은 앱을 닫아도 유지됩니다.
+            """)
         }
     }
 }
