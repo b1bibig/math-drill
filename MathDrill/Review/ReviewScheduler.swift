@@ -1,25 +1,23 @@
 import Foundation
 import SwiftData
 
-/// Spaced review: a failed attempt (wrong / partial / uneasy △ / overtime) puts the problem in the queue for tomorrow.
-/// Solving a due item correctly, within the time limit and without △, moves it 1d → 3d → 7d → graduated;
-/// any failure resets it to 1d.
+/// Spaced review for page problems, keyed by `problemKey` (book#page#number).
+/// A failure (X, △, unfinished, or O that was uneasy / overtime / needed the level-3 hint) queues the problem
+/// for tomorrow; solving a due item cleanly moves it 1d → 3d → 7d → graduated; any failure resets it to 1d.
 enum ReviewScheduler {
-    static func failureReason(for attempt: AttemptRecord) -> ReviewReason? {
-        switch attempt.verdict {
+    static func failureReason(for result: PageProblemResult) -> ReviewReason? {
+        guard result.attempted, let verdict = result.displayVerdict else { return nil }
+        switch verdict {
         case .wrong: return .wrong
         case .partial: return .partial
-        case .correct, .none: break
+        case .unfinished: return .unfinished
+        case .correct: break
+        case .unattempted, .pending: return nil
         }
-        if attempt.markedUneasy { return .uneasy }
-        if attempt.isOvertime { return .overtime }
+        if result.markedUneasy { return .uneasy }
+        if result.isOvertime { return .overtime }
+        if result.hintsUsed >= PageHintService.maxLevel { return .hinted }
         return nil
-    }
-
-    static func activeItem(for problem: ProblemItem) -> ReviewItem? {
-        problem.reviewItems
-            .filter { !$0.isGraduated }
-            .min { $0.createdAt < $1.createdAt }
     }
 
     /// Due dates fall on local midnight so "today's reviews" don't depend on the hour the problem was solved.
@@ -33,36 +31,61 @@ enum ReviewScheduler {
         !item.isGraduated && item.dueAt <= date
     }
 
-    /// Safe to call more than once for the same attempt: once an item moves forward its due date is in the future,
-    /// so a repeated call neither advances it again nor double-counts the review.
-    @discardableResult
-    static func apply(_ attempt: AttemptRecord, in context: ModelContext, now: Date = Date()) -> ReviewItem? {
-        guard let problem = attempt.problem else { return nil }
-        let active = activeItem(for: problem)
-        let wasDue = active.map { $0.dueAt <= attempt.openedAt } ?? false
+    static func activeItem(problemKey: String, in context: ModelContext) -> ReviewItem? {
+        let key: String? = problemKey
+        let descriptor = FetchDescriptor<ReviewItem>(
+            predicate: #Predicate<ReviewItem> { item in item.problemKey == key && item.isGraduated == false }
+        )
+        return (try? context.fetch(descriptor))?.min { $0.createdAt < $1.createdAt }
+    }
 
-        if let reason = failureReason(for: attempt) {
+    /// Idempotent per result: calling again for the same result (e.g. after the student changes △ or the
+    /// verdict) re-evaluates it without counting a second review or advancing twice.
+    @discardableResult
+    static func apply(result: PageProblemResult, in context: ModelContext, now: Date = Date()) -> ReviewItem? {
+        guard result.attempted, !result.isPending else { return nil }
+        let active = activeItem(problemKey: result.problemKey, in: context)
+        let isSameResult = active?.lastResultID == result.id
+        let wasDue = active.map { $0.dueAt <= result.createdAt } ?? false
+
+        if let reason = failureReason(for: result) {
             let firstDue = dueDate(afterDays: ReviewItem.intervalsInDays[0], from: now)
             if let active {
-                if wasDue {
+                if wasDue && !isSameResult {
                     active.lastReviewedAt = now
                     active.reviewCount += 1
                 }
                 active.reasonRaw = reason.rawValue
                 active.stage = 0
                 active.dueAt = firstDue
+                active.lastResultID = result.id
+                active.diagnosisSnippet = snippet(of: result)
                 return active
             }
             let item = ReviewItem(reason: reason, dueAt: firstDue)
             context.insert(item)
-            item.problem = problem
-            item.fillPageFields(from: problem)
+            item.bookID = result.bookID
+            item.pageIndex = result.pageIndex
+            item.numberLabel = result.numberLabel
+            item.problemKey = result.problemKey
+            item.lastResultID = result.id
+            item.diagnosisSnippet = snippet(of: result)
             return item
         }
 
-        guard attempt.verdict == .correct, let active, wasDue else { return active }
+        guard let active else { return nil }
+        if isSameResult {
+            // The student overrode this very result to "correct": an item it alone queued goes away.
+            if active.reviewCount == 0 && active.problem == nil {
+                context.delete(active)
+                return nil
+            }
+            return active
+        }
+        guard wasDue else { return active }
         active.lastReviewedAt = now
         active.reviewCount += 1
+        active.lastResultID = result.id
         let next = active.stage + 1
         if next >= ReviewItem.intervalsInDays.count {
             active.isGraduated = true
@@ -71,5 +94,13 @@ enum ReviewScheduler {
             active.dueAt = dueDate(afterDays: ReviewItem.intervalsInDays[next], from: now)
         }
         return active
+    }
+
+    private static func snippet(of result: PageProblemResult) -> String? {
+        let source = result.diagnosis ?? result.errorLine ?? ""
+        let firstLine = source.split(separator: "\n").first.map(String.init) ?? ""
+        let trimmed = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return trimmed.count > 60 ? String(trimmed.prefix(60)) + "…" : trimmed
     }
 }

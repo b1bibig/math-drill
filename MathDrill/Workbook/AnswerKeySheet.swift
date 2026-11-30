@@ -345,7 +345,11 @@ struct AnswerKeySheet: View {
         Task {
             defer { isPreparing = false }
             for pageIndex in lower...upper {
-                if let image = await ProblemCropService.pageImage(for: book, pageIndex: pageIndex) {
+                if let image = await PageImageStore.shared.image(pdfRelativePath: book.pdfRelativePath,
+                                                                 cacheKey: book.id.uuidString,
+                                                                 pageIndex: pageIndex,
+                                                                 longSide: PageImageStore.pageLongSide,
+                                                                 whitened: false) {
                     jobs.append(PageJob(label: "PDF \(pageIndex + 1)쪽", image: image))
                 } else {
                     message = "PDF \(pageIndex + 1)쪽을 렌더링하지 못했습니다."

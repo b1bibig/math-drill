@@ -4,11 +4,10 @@ import SwiftData
 struct StudySettingsSection: View {
     @AppStorage(PrefKey.overtimeDefaultMinutes) private var overtimeDefaultMinutes = 3
     @AppStorage(PrefKey.overtimeMultiStepMinutes) private var overtimeMultiStepMinutes = 8
-    @AppStorage(PrefKey.sendOCRTextOnly) private var sendOCRTextOnly = false
     @AppStorage(PrefKey.excludeHighlighterInGrading) private var excludeHighlighterInGrading = true
     @AppStorage(PrefKey.excludeRedInkInGrading) private var excludeRedInkInGrading = false
     @AppStorage(PrefKey.showTimer) private var showTimer = true
-    @AppStorage(PrefKey.fastGradeWithOCRModel) private var fastGradeWithOCRModel = true
+    @AppStorage(PrefKey.workbookShowBadges) private var showBadges = true
 
     var body: some View {
         Section {
@@ -16,19 +15,17 @@ struct StudySettingsSection: View {
                     value: $overtimeDefaultMinutes, in: 1...60)
             Stepper("시간초과 기준(서술형): \(overtimeMultiStepMinutes)분",
                     value: $overtimeMultiStepMinutes, in: 1...90)
-            Toggle("힌트·채점 때 OCR 텍스트만 전송", isOn: $sendOCRTextOnly)
             Toggle("채점 이미지에서 형광펜 제외", isOn: $excludeHighlighterInGrading)
             Toggle("채점 이미지에서 빨간펜 제외 (스스로 채점한 표시)", isOn: $excludeRedInkInGrading)
-            Toggle("빠른 채점 (OCR 모델 1차)", isOn: $fastGradeWithOCRModel)
-            Toggle("풀이 중 타이머 표시", isOn: $showTimer)
+            Toggle("페이지 위 O/△/X 배지 표시", isOn: $showBadges)
+            Toggle("페이지 타이머 표시", isOn: $showTimer)
         } header: {
-            Text("풀이 기본값")
+            Text("채점·풀이")
         } footer: {
             Text("""
-            OCR 텍스트만 전송을 켜도 OCR 텍스트가 없거나 그림이 있는 문제는 이미지를 보냅니다.
-            빠른 채점: 빠른 정답표가 연결된 비서술형 문제는 OCR 모델이 필기에서 최종 답만 읽고(정답은 보내지 않음) 앱이 직접 비교합니다. \
-            확실히 같을 때만 바로 정답 처리하고, 다르거나 애매하거나 찝찝 △·시간초과면 튜터 모델이 채점합니다. \
-            빠른 정답은 풀이 과정을 검사하지 않습니다.
+            [이 페이지 채점]은 ① OCR 모델이 정답을 모른 채 페이지의 답만 읽고 ② 앱이 빠른 정답표와 직접 비교해 \
+            확실히 같은 문항은 바로 O로 표시합니다(풀이 과정은 검사하지 않음). 다르거나 애매한 문항만 ③ 튜터 모델이 한 번에 채점합니다. \
+            정답표가 없으면 튜터 모델이 페이지 전체를 채점하며 결과는 참고용입니다. 시간초과 기준은 문항별 필기 시간에 적용됩니다.
             """)
         }
     }

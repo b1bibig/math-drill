@@ -8,7 +8,6 @@ struct BreakOverlayView: View {
 
     @Environment(\.modelContext) private var modelContext
     @AppStorage(PrefKey.breakForceLock) private var hardLock = false
-    @State private var report: BreakReport?
     @State private var pageReport: PageBreakReport?
     @State private var isPressingEmergency = false
 
@@ -31,8 +30,6 @@ struct BreakOverlayView: View {
 
                 if let pageReport {
                     pageReportCard(pageReport)
-                } else if let report {
-                    reportCard(report)
                 }
 
                 Button {
@@ -56,9 +53,8 @@ struct BreakOverlayView: View {
         }
         .background(Color(.systemBackground))
         .interactiveDismissDisabled(true)
-        .task(id: GradingCenter.shared.completedCount) {
+        .task(id: PageGradingCenter.shared.completedCount) {
             pageReport = PageBreakReport.make(pageIDs: controller.reportPageIDs, context: modelContext)
-            report = BreakReport.make(attemptIDs: controller.reportAttemptIDs, context: modelContext)
         }
     }
 
@@ -69,22 +65,7 @@ struct BreakOverlayView: View {
             LabeledContent("문항", value: report.verdictText)
             LabeledContent("필기", value: ElapsedTimeBadge.format(report.writingSeconds))
             if let title = report.longestTitle {
-                LabeledContent("가장 오래 걸린 곳", value: "\(title) · \(ElapsedTimeBadge.format(report.longestSeconds))")
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: 420)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private func reportCard(_ report: BreakReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("직전 \(report.attemptCount)문제")
-                .font(.headline)
-            LabeledContent("정답률", value: report.accuracyText)
-            LabeledContent("평균 시간", value: ElapsedTimeBadge.format(report.averageSeconds))
-            if let title = report.longestTitle {
-                LabeledContent("가장 오래 걸린 문제", value: "\(title) · \(ElapsedTimeBadge.format(report.longestSeconds))")
+                LabeledContent("가장 오래 걸린 문항", value: "\(title) · \(ElapsedTimeBadge.format(report.longestSeconds))")
             }
         }
         .padding(16)

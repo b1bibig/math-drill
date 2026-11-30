@@ -10,7 +10,7 @@ struct SettingsView: View {
             BreakSettingsSection()
             UsageSettingsSection()
             Section("저장 위치") {
-                Text("PDF·문제 이미지·필기는 파일 앱의 'MathDrill › MathDrillData' 폴더에 보관됩니다.")
+                Text("PDF·페이지 필기·채점 스냅샷은 파일 앱의 'MathDrill › MathDrillData' 폴더에 보관됩니다.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -47,10 +47,10 @@ private struct APISettingsSection: View {
 
             apiKeyRow
 
-            TextField("OCR 모델 (페이지 분할·OCR)", text: $ocrModel)
+            TextField("OCR 모델 (① 답 추출·정답표 OCR, 예: Haiku)", text: $ocrModel)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            TextField("튜터 모델 (힌트·채점)", text: $tutorModel)
+            TextField("튜터 모델 (③ 채점·힌트, 예: Sonnet)", text: $tutorModel)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("정밀 모델 (선택 · 비우면 사용 안 함)", text: $deepModel)
@@ -63,8 +63,8 @@ private struct APISettingsSection: View {
         } footer: {
             Text("""
             API 키는 기기 Keychain에만 저장됩니다. 연결 테스트는 OCR 모델에 max_tokens 64로 짧게 요청합니다.
-            정밀 모델(예: Opus급)을 넣으면 채점 결과와 힌트 창에 '정밀 모델로 다시…' 버튼이 생기고, 누를 때만 1회 호출합니다 \
-            (회당 약 100~200원, 응답까지 최대 4분). 참고로 OCR 모델 빠른 채점은 회당 1원 미만, 튜터 채점은 회당 약 30~50원입니다.
+            정밀 모델(예: Opus급)을 넣으면 채점 패널에 [정밀 재진단], 힌트 탭에 [정밀 모델로 다시] 버튼이 생기고, 누를 때만 1회 호출합니다 \
+            (회당 약 100~200원, 응답까지 최대 4분). 페이지 채점 1회는 ① 답 추출 1회(약 1~2원) + 필요한 문항만 ③ 튜터 채점입니다.
             """)
         }
         .onAppear(perform: refreshStoredKey)

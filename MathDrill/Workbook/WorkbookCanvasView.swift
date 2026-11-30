@@ -17,18 +17,32 @@ enum WorkbookGeometry {
 }
 
 /// The PDF page image, living inside the canvas below PencilKit's own views.
+/// Above the page: the original ink as a faint ghost (review mode) and the O/△/X badges.
 final class PageUnderlayView: UIView {
     private let imageView = UIImageView()
+    private let ghostInkView = UIImageView()
+    let badgeLayer = PageBadgeLayerView(frame: .zero)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         backgroundColor = .white
-        imageView.contentMode = .scaleToFill
-        imageView.layer.minificationFilter = .trilinear
-        imageView.frame = bounds
-        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(imageView)
+        for view in [imageView, ghostInkView] {
+            view.contentMode = .scaleToFill
+            view.layer.minificationFilter = .trilinear
+            view.frame = bounds
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(view)
+        }
+        ghostInkView.alpha = 0.35
+        badgeLayer.frame = bounds
+        badgeLayer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(badgeLayer)
+    }
+
+    var ghostInk: UIImage? {
+        get { ghostInkView.image }
+        set { ghostInkView.image = newValue }
     }
 
     @available(*, unavailable)
@@ -75,9 +89,12 @@ final class PencilSensingRecognizer: UIGestureRecognizer, UIGestureRecognizerDel
 final class WorkbookCanvasView: PKCanvasView {
     let underlay = PageUnderlayView(frame: CGRect(origin: .zero, size: WorkbookGeometry.canonicalSize(aspect: WorkbookGeometry.defaultAspect)))
     let pencilSensor = PencilSensingRecognizer()
+    let badgeTap = BadgeTapRecognizer(target: nil, action: nil)
     private(set) var pageSize = WorkbookGeometry.canonicalSize(aspect: WorkbookGeometry.defaultAspect)
     private(set) var fitScale: CGFloat = 1
     var onWindowChanged: ((Bool) -> Void)?
+    /// A finger tap landed on an O/△/X badge.
+    var onBadgeTap: ((UUID) -> Void)?
 
     private var lastViewportSize: CGSize = .zero
     private var isRefitting = false
@@ -95,6 +112,39 @@ final class WorkbookCanvasView: PKCanvasView {
         alwaysBounceHorizontal = false
         insertSubview(underlay, at: 0)
         addGestureRecognizer(pencilSensor)
+        badgeTap.addTarget(self, action: #selector(handleBadgeTap(_:)))
+        addGestureRecognizer(badgeTap)
+    }
+
+    @objc private func handleBadgeTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended, let onBadgeTap else { return }
+        let badgeLayer = underlay.badgeLayer
+        // `location(in:)` accounts for the underlay's zoom transform.
+        if let id = badgeLayer.badgeID(at: recognizer.location(in: badgeLayer)) {
+            onBadgeTap(id)
+        }
+    }
+
+    /// Zooms so `rect` (canonical points) fills the viewport with some margin, then scrolls it to the center.
+    func focus(on rect: CGRect, animated: Bool) {
+        let viewport = bounds.size
+        guard viewport.width > 1, viewport.height > 1, !rect.isNull, !rect.isInfinite else { return }
+        let target = rect.insetBy(dx: -max(24, rect.width * 0.12), dy: -max(24, rect.height * 0.12))
+        let fitting = min(viewport.width / max(1, target.width), viewport.height / max(1, target.height))
+        let scale = min(max(fitting, minimumZoomScale), maximumZoomScale)
+        if abs(scale - zoomScale) > 0.001 {
+            setZoomScale(scale, animated: false)
+        }
+        syncContentLayout()
+
+        let content = CGSize(width: pageSize.width * scale, height: pageSize.height * scale)
+        let minX = -contentInset.left
+        let minY = -contentInset.top
+        let maxX = max(minX, content.width - viewport.width + contentInset.right)
+        let maxY = max(minY, content.height - viewport.height + contentInset.bottom)
+        let offset = CGPoint(x: min(max(target.midX * scale - viewport.width / 2, minX), maxX),
+                             y: min(max(target.midY * scale - viewport.height / 2, minY), maxY))
+        setContentOffset(offset, animated: animated)
     }
 
     @available(*, unavailable)

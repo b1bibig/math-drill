@@ -9,6 +9,8 @@ struct WorkbookPage: Equatable {
     let pageIndex: Int
     let drawingRelativePath: String
     var whitened: Bool
+    /// Review mode: the page's original ink, shown faintly under the review layer when toggled on.
+    var ghostDrawingRelativePath: String? = nil
 }
 
 /// Live values for the on-canvas diagnostics HUD. Kept apart from the controller so their frequent
@@ -58,12 +60,16 @@ final class WorkbookCanvasController {
     private(set) var effectivePolicy: PKCanvasViewDrawingPolicy = .anyInput
     private(set) var isPageImageLoading = false
     private(set) var toast: String?
+    /// Review mode: whether the original ink is shown faintly under the review layer.
+    private(set) var isGhostVisible = false
 
     @ObservationIgnored let diagnostics = CanvasDiagnostics()
     /// Called after each stroke (not while a page is being loaded).
     @ObservationIgnored var onDrawingChanged: ((PKDrawing) -> Void)?
     /// Called whenever ink was handed to `DrawingStore` (debounce fired or flush).
     @ObservationIgnored var onSaved: ((PKDrawing) -> Void)?
+    /// Called with `PageBadge.id` when a finger taps a badge on the page.
+    @ObservationIgnored var onBadgeTapped: ((UUID) -> Void)?
 
     @ObservationIgnored private weak var canvas: WorkbookCanvasView?
     @ObservationIgnored private var page: WorkbookPage?
@@ -77,6 +83,13 @@ final class WorkbookCanvasController {
     @ObservationIgnored private var aspects: [Int: CGFloat] = [:]
     @ObservationIgnored private var lastAspect = WorkbookGeometry.defaultAspect
     @ObservationIgnored private var lastPenTool: CanvasTool = .pen(.black)
+    @ObservationIgnored private var badges: [PageBadge] = []
+    @ObservationIgnored private var showsBadges = true
+    @ObservationIgnored private var ghostDrawing: PKDrawing?
+    @ObservationIgnored private var ghostImage: UIImage?
+    @ObservationIgnored private var ghostImageSize: CGSize = .zero
+    /// Applied once the page image (and so the real page size) has arrived.
+    @ObservationIgnored private var pendingFocus: NormalizedRect?
 
     var drawing: PKDrawing {
         canvas?.drawing ?? latestDrawing
@@ -84,6 +97,11 @@ final class WorkbookCanvasController {
 
     var canvasZoomScale: CGFloat {
         canvas?.zoomScale ?? 1
+    }
+
+    /// Canonical size of the current page (the coordinate space of the drawing).
+    var pageSize: CGSize {
+        canvas?.pageSize ?? WorkbookGeometry.canonicalSize(aspect: lastAspect)
     }
 
     // MARK: - Canvas attachment
@@ -96,8 +114,21 @@ final class WorkbookCanvasController {
             self?.touchBegan(type: type)
         }
         canvas.onWindowChanged = { [weak self] isInWindow in
-            self?.diagnostics.isInWindow = isInWindow
+            guard let self else { return }
+            self.diagnostics.isInWindow = isInWindow
+            // A focus requested before the canvas was on screen (e.g. opening a review) runs now.
+            if isInWindow, !self.isPageImageLoading, let box = self.pendingFocus {
+                self.pendingFocus = nil
+                DispatchQueue.main.async { [weak self] in
+                    self?.focus(on: box)
+                }
+            }
         }
+        canvas.onBadgeTap = { [weak self] id in
+            self?.onBadgeTapped?(id)
+        }
+        canvas.underlay.badgeLayer.badges = badges
+        canvas.underlay.badgeLayer.showsBadges = showsBadges
         let interaction = UIPencilInteraction()
         interaction.delegate = PencilTapHandler.shared
         PencilTapHandler.shared.controller = self
@@ -115,6 +146,7 @@ final class WorkbookCanvasController {
         latestDrawing = canvas.drawing
         canvas.pencilSensor.onTouchBegan = nil
         canvas.onWindowChanged = nil
+        canvas.onBadgeTap = nil
         self.canvas = nil
     }
 
@@ -126,6 +158,10 @@ final class WorkbookCanvasController {
         flush()
         page = newPage
         pageToken += 1
+        pendingFocus = nil
+        setBadges([])
+        ghostDrawing = newPage.ghostDrawingRelativePath.map { DrawingStore.shared.load(relativePath: $0) }
+        ghostImage = nil
         let loaded = DrawingStore.shared.load(relativePath: newPage.drawingRelativePath)
         latestDrawing = loaded
         if let canvas {
@@ -152,6 +188,7 @@ final class WorkbookCanvasController {
         canvas.underlay.image = nil
         let aspect = aspects[page.pageIndex] ?? lastAspect
         canvas.showPage(size: WorkbookGeometry.canonicalSize(aspect: aspect))
+        refreshGhost()
         diagnostics.strokeCount = drawing.strokes.count
         diagnostics.lastStrokeAt = nil
         refreshDiagnostics()
@@ -168,14 +205,24 @@ final class WorkbookCanvasController {
                                                           whitened: page.whitened)
             guard let self, token == self.pageToken else { return }
             self.isPageImageLoading = false
-            guard let image, let canvas = self.canvas else { return }
-            let aspect = image.size.height / max(1, image.size.width)
-            self.aspects[page.pageIndex] = aspect
-            self.lastAspect = aspect
-            canvas.underlay.image = image
-            canvas.updatePageSize(WorkbookGeometry.canonicalSize(aspect: aspect))
-            self.refreshDiagnostics()
-            self.prefetchNeighbors(of: page)
+            guard let canvas = self.canvas else { return }
+            if let image {
+                let aspect = image.size.height / max(1, image.size.width)
+                self.aspects[page.pageIndex] = aspect
+                self.lastAspect = aspect
+                canvas.underlay.image = image
+                canvas.updatePageSize(WorkbookGeometry.canonicalSize(aspect: aspect))
+                self.refreshGhost()
+                self.refreshDiagnostics()
+                self.prefetchNeighbors(of: page)
+            }
+            if let box = self.pendingFocus {
+                self.pendingFocus = nil
+                // Let the refit from the new page size settle first.
+                DispatchQueue.main.async { [weak self] in
+                    self?.focus(on: box)
+                }
+            }
         }
     }
 
@@ -189,6 +236,58 @@ final class WorkbookCanvasController {
                                                      whitened: page.whitened)
             }
         }
+    }
+
+    // MARK: - Badges, focus & review ghost
+
+    func setBadges(_ newBadges: [PageBadge]) {
+        badges = newBadges
+        canvas?.underlay.badgeLayer.badges = newBadges
+    }
+
+    func setBadgesVisible(_ visible: Bool) {
+        showsBadges = visible
+        canvas?.underlay.badgeLayer.showsBadges = visible
+    }
+
+    /// Zooms to `box` and blinks a highlight around it. Waits for the page image when it is still loading.
+    func focus(on box: NormalizedRect) {
+        guard let canvas, canvas.window != nil, !isPageImageLoading else {
+            pendingFocus = box
+            return
+        }
+        let size = canvas.pageSize
+        canvas.focus(on: box.canonicalRect(in: size), animated: true)
+        canvas.underlay.badgeLayer.flash(box)
+    }
+
+    func setGhostVisible(_ visible: Bool) {
+        guard isGhostVisible != visible else { return }
+        isGhostVisible = visible
+        refreshGhost()
+    }
+
+    var hasGhost: Bool {
+        !(ghostDrawing?.strokes.isEmpty ?? true)
+    }
+
+    /// Renders the original ink once per page size; the underlay scales it with the zoom like the page image.
+    private func refreshGhost() {
+        guard let canvas else { return }
+        guard isGhostVisible, let ghostDrawing, !ghostDrawing.strokes.isEmpty else {
+            canvas.underlay.ghostInk = nil
+            return
+        }
+        let size = canvas.pageSize
+        if ghostImage == nil || ghostImageSize != size {
+            var image: UIImage?
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                image = ghostDrawing.image(from: CGRect(origin: .zero, size: size), scale: 2)
+            }
+            ghostImage = image
+            ghostImageSize = size
+        }
+        canvas.underlay.ghostInk = ghostImage
     }
 
     // MARK: - Ink

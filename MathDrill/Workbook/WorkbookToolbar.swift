@@ -9,6 +9,21 @@ struct WorkbookToolbarActions {
     var clearPage: () -> Void
     var openAnswerKey: () -> Void
     var openLegacyProblems: () -> Void
+    var gradePage: () -> Void
+    var openHints: () -> Void
+    var toggleInspector: () -> Void
+}
+
+/// Grading state the toolbar reflects (kept apart so the call site stays readable).
+struct WorkbookGradingState {
+    /// "이 페이지 채점", or "12번 채점" in review mode.
+    var gradeTitle: String
+    var isGrading: Bool
+    var canGrade: Bool
+    var isInspectorOpen: Bool
+    /// Review mode keeps the student on the target page.
+    var isNavigationLocked: Bool
+    var hasLegacyProblems: Bool
 }
 
 /// One-row top bar of the PDF workbook. Holds no gestures over the canvas.
@@ -20,6 +35,8 @@ struct WorkbookToolbar: View {
     @Binding var isWhitened: Bool
     let visit: PageVisitTimer?
     let showsTimer: Bool
+    @Binding var showsBadges: Bool
+    let grading: WorkbookGradingState
     let actions: WorkbookToolbarActions
 
     var body: some View {
@@ -44,6 +61,16 @@ struct WorkbookToolbar: View {
                     }
                     .toggleStyle(.button)
                     .help("미백(스캔 배경 지우기)")
+                    Toggle(isOn: $showsBadges) {
+                        Image(systemName: "checkmark.circle")
+                    }
+                    .toggleStyle(.button)
+                    .help("O/△/X 배지 표시")
+                    Button(action: actions.toggleInspector) {
+                        Image(systemName: "sidebar.right")
+                    }
+                    .buttonStyle(.bordered)
+                    .help("채점·힌트 패널")
                 }
                 .padding(.vertical, 2)
             }
@@ -52,7 +79,7 @@ struct WorkbookToolbar: View {
                 PageTimerBadge(visit: visit)
             }
 
-            phaseTwoButtons
+            gradingButtons
             moreMenu
         }
         .padding(.horizontal, 12)
@@ -65,7 +92,7 @@ struct WorkbookToolbar: View {
             Button(action: actions.previousPage) {
                 Image(systemName: "chevron.left")
             }
-            .disabled(pageIndex <= 0)
+            .disabled(pageIndex <= 0 || grading.isNavigationLocked)
             Button(action: actions.openPageJump) {
                 VStack(spacing: 0) {
                     Text(title)
@@ -78,10 +105,11 @@ struct WorkbookToolbar: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 6)
+            .disabled(grading.isNavigationLocked)
             Button(action: actions.nextPage) {
                 Image(systemName: "chevron.right")
             }
-            .disabled(pageIndex >= pageCount - 1)
+            .disabled(pageIndex >= pageCount - 1 || grading.isNavigationLocked)
         }
         .buttonStyle(.bordered)
     }
@@ -129,21 +157,30 @@ struct WorkbookToolbar: View {
         .buttonStyle(.bordered)
     }
 
-    /// Placeholders for page grading and hints (Phase 2).
-    private var phaseTwoButtons: some View {
+    /// [💡 힌트] · [✓ 이 페이지 채점]. Grading keeps running when the student leaves the page.
+    private var gradingButtons: some View {
         HStack(spacing: 4) {
-            Button {} label: {
+            Button(action: actions.openHints) {
                 Label("힌트", systemImage: "lightbulb")
+                    .labelStyle(.iconOnly)
             }
             .buttonStyle(.bordered)
-            Button {} label: {
-                Label("이 페이지 채점", systemImage: "checkmark.seal")
+            .help("힌트 💡")
+            Button(action: actions.gradePage) {
+                HStack(spacing: 4) {
+                    if grading.isGrading {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark.seal")
+                    }
+                    Text(grading.gradeTitle)
+                        .lineLimit(1)
+                }
             }
             .buttonStyle(.borderedProminent)
+            .disabled(grading.isGrading || !grading.canGrade)
         }
-        .labelStyle(.iconOnly)
-        .disabled(true)
-        .help("다음 업데이트에서 지원")
     }
 
     private var moreMenu: some View {
@@ -154,9 +191,11 @@ struct WorkbookToolbar: View {
             Button(role: .destructive, action: actions.clearPage) {
                 Label("이 페이지 필기 지우기", systemImage: "trash")
             }
-            Divider()
-            Button(action: actions.openLegacyProblems) {
-                Label("이전 문제 보기 (레거시)", systemImage: "rectangle.stack")
+            if grading.hasLegacyProblems {
+                Divider()
+                Button(action: actions.openLegacyProblems) {
+                    Label("이전 문제 보기 (레거시)", systemImage: "rectangle.stack")
+                }
             }
         } label: {
             Image(systemName: "ellipsis.circle")

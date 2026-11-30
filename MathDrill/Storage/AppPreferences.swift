@@ -7,24 +7,22 @@ enum PrefKey {
     static let tutorModel = "api.tutorModel"
     /// Optional high-end model (e.g. Opus) used only from explicit "정밀" buttons; empty = unused.
     static let deepModel = "api.deepModel"
-    static let fastGradeWithOCRModel = "grading.fastWithOCRModel"
 
     static let overtimeDefaultMinutes = "study.overtimeDefaultMinutes"
     static let overtimeMultiStepMinutes = "study.overtimeMultiStepMinutes"
-    static let sendOCRTextOnly = "tutor.sendOCRTextOnly"
     static let excludeHighlighterInGrading = "grading.excludeHighlighter"
+    /// v0.x setting, read once by `migrateIfNeeded()`.
     static let allowFingerDrawing = "solve.allowFingerDrawing"
     static let showTimer = "solve.showTimer"
-    static let problemPaneHeight = "solve.problemPaneHeight"
 
     static let breakEnabled = "break.enabled"
-    static let breakUnit = "break.unit"
     static let breakInterval = "break.interval"
     static let breakMinutes = "break.minutes"
     static let breakForceLock = "break.forceLock"
     static let breakReportCount = "break.reportCount"
     /// Break end time (seconds since 1970) so the countdown survives backgrounding and relaunch.
     static let breakEndsAt = "break.endsAt"
+    /// v0.x per-problem break report; only cleared now.
     static let breakReportAttemptIDs = "break.reportAttemptIDs"
 
     // v1.0 PDF workbook
@@ -68,16 +66,12 @@ enum AppPreferences {
             PrefKey.ocrModel: "",
             PrefKey.tutorModel: "",
             PrefKey.deepModel: "",
-            PrefKey.fastGradeWithOCRModel: true,
             PrefKey.overtimeDefaultMinutes: 3,
             PrefKey.overtimeMultiStepMinutes: 8,
-            PrefKey.sendOCRTextOnly: false,
             PrefKey.excludeHighlighterInGrading: true,
             PrefKey.allowFingerDrawing: false,
             PrefKey.showTimer: true,
-            PrefKey.problemPaneHeight: 320.0,
             PrefKey.breakEnabled: false,
-            PrefKey.breakUnit: BreakUnit.problems.rawValue,
             PrefKey.breakInterval: 5,
             PrefKey.breakMinutes: 5,
             PrefKey.breakForceLock: false,
@@ -115,15 +109,9 @@ enum AppPreferences {
         (defaults.string(forKey: PrefKey.deepModel) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static var fastGradeWithOCRModel: Bool { defaults.bool(forKey: PrefKey.fastGradeWithOCRModel) }
-
-    static var sendOCRTextOnly: Bool { defaults.bool(forKey: PrefKey.sendOCRTextOnly) }
     static var excludeHighlighterInGrading: Bool { defaults.bool(forKey: PrefKey.excludeHighlighterInGrading) }
 
     static var breakEnabled: Bool { defaults.bool(forKey: PrefKey.breakEnabled) }
-    static var breakUnit: BreakUnit {
-        BreakUnit(rawValue: defaults.string(forKey: PrefKey.breakUnit) ?? "") ?? .problems
-    }
     static var breakInterval: Int { max(1, defaults.integer(forKey: PrefKey.breakInterval)) }
     static var breakMinutes: Int { max(1, defaults.integer(forKey: PrefKey.breakMinutes)) }
     static var breakHardLock: Bool { defaults.bool(forKey: PrefKey.breakForceLock) }
