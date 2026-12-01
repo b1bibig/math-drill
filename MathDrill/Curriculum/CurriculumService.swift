@@ -79,6 +79,10 @@ final class CurriculumService {
         - phases: a roadmap from today to the exam day, 2-5 phases; from_dday/to_dday count down (20 then 14).
         - skip_recommendations: page ranges to skip or postpone given the time left (e.g. a unit already solid: high \
         accuracy, no hints, within time). [] when none.
+        - [날짜별 수학 일정] (when present) was agreed with the student and is read-only: build today_queue from \
+        today's line (★: its focus and tasks) and keep the phases consistent with it. The daily budget shown is already \
+        today's math budget from that schedule. Never plan other subjects; their exam days only shrink math time. \
+        Respect [시간표·제약 메모].
         - Keep the plan consistent with the previous plan unless the data says otherwise.
         - Write in Korean, short sentences. goal: one measurable target (e.g. "노힌트 8/10, 문항당 1:30 이내"). reason: \
         why this now, citing numbers. Math in $...$.

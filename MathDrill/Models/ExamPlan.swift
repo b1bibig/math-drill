@@ -28,6 +28,11 @@ final class ExamPlan {
     var lastPlanError: String?
     /// Re-plan automatically the first time the curriculum tab opens on a new day.
     var autoReplanDaily: Bool = true
+    /// Timetable / per-day constraints for math (other subjects' exam days etc.), from the coach chat or the editor.
+    var scheduleNotes: String?
+    /// `DailySchedule` JSON: the date-by-date math plan agreed in the coach chat. Kept apart from `latestPlanJSON`
+    /// because re-plans rebuild that every day; the planner reads this one as fixed input.
+    var dailyScheduleJSON: String?
     var createdAt: Date
     var updatedAt: Date
 
@@ -52,6 +57,10 @@ final class ExamPlan {
 
     var previousPlan: CurriculumPlan? {
         CurriculumPlan.decode(previousPlanJSON)
+    }
+
+    var dailySchedule: DailySchedule? {
+        DailySchedule.decode(dailyScheduleJSON)
     }
 
     /// Days from today's local midnight to the exam day's local midnight (0 = exam today, negative = past).

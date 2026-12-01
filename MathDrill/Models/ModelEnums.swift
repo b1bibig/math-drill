@@ -59,6 +59,7 @@ enum APICallPurpose: String, CaseIterable {
     case examSummary
     case problemRecon
     case problemReconDeep
+    case curriculumChat
 
     var label: String {
         switch self {
@@ -86,6 +87,7 @@ enum APICallPurpose: String, CaseIterable {
         case .examSummary: return "기출 경향 요약"
         case .problemRecon: return "문제 재구성"
         case .problemReconDeep: return "정밀 재구성"
+        case .curriculumChat: return "커리 코치"
         }
     }
 }

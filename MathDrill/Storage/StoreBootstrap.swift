@@ -20,7 +20,8 @@ final class StoreBootstrap {
         PageGrading.self,
         PageProblemResult.self,
         PageHint.self,
-        // v1.1 curriculum harness (new entities only; StudyBook gained optional fields → lightweight migration)
+        // v1.1 curriculum harness (new entities only; StudyBook and later ExamPlan gained optional fields →
+        // lightweight migration)
         ExamPlan.self,
         VariantAttempt.self
     ]
@@ -40,6 +41,7 @@ final class StoreBootstrap {
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         Self.backupOnce(flagKey: PrefKey.storeBackedUpPreV1, folderPrefix: "pre-v1-")
         Self.backupOnce(flagKey: PrefKey.storeBackedUpPreV11, folderPrefix: "pre-v1.1-")
+        Self.backupOnce(flagKey: PrefKey.storeBackedUpPreV11b, folderPrefix: "pre-v1.1b-")
         do {
             let schema = Schema(Self.modelTypes)
             let configuration = ModelConfiguration(schema: schema, url: Self.storeURL)

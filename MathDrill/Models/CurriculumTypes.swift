@@ -405,3 +405,105 @@ struct CurriculumPlan: Codable, Equatable {
 
     var jsonString: String? { CodableJSON.encode(self) }
 }
+
+// MARK: - Date-by-date math schedule
+
+/// `ExamPlan.dailyScheduleJSON`: `{"v":1,"days":[{"date":"2026-12-14","label":"","budgetMinutes":60,...}]}`.
+/// Days are sorted by date and unique; book aliases in focus/tasks were already replaced by book titles.
+struct DailySchedule: Codable, Equatable {
+    var v: Int = 1
+    var days: [Day] = []
+
+    struct Day: Codable, Equatable, Identifiable {
+        /// Local calendar day, `DayKey` format (yyyy-MM-dd).
+        var date: String
+        /// e.g. "국어·통합사회 시험일".
+        var label: String
+        /// Math minutes that day (0 = no math).
+        var budgetMinutes: Int
+        var focus: String
+        var tasks: [String]
+
+        var id: String { date }
+    }
+
+    static func decode(_ json: String?) -> DailySchedule? {
+        CodableJSON.decode(DailySchedule.self, from: json)
+    }
+
+    var jsonString: String? { CodableJSON.encode(self) }
+
+    func day(forKey key: String) -> Day? {
+        days.first { $0.date == key }
+    }
+
+    /// Days on or after `key` (yyyy-MM-dd sorts as text).
+    func days(from key: String) -> [Day] {
+        days.filter { $0.date >= key }
+    }
+}
+
+/// Local calendar days as `yyyy-MM-dd` text: stable across time zone changes of the stored Date and sortable.
+enum DayKey {
+    static func string(from date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Local midnight of a `yyyy-MM-dd` key; nil when malformed or not a real day (e.g. 2026-02-30).
+    static func date(from key: String, calendar: Calendar = .current) -> Date? {
+        let numbers = key.split(separator: "-").compactMap { Int($0) }
+        guard numbers.count == 3 else { return nil }
+        return make(year: numbers[0], month: numbers[1], day: numbers[2], calendar: calendar)
+    }
+
+    /// Lenient: "2026-12-14", "2026.12.14", "2026/12/14", "2026년 12월 14일", or "12/14" / "12-14" (year inferred: this
+    /// year unless that day is more than ~half a year ago, then next year). Returns the canonical key.
+    static func parse(_ text: String, today: Date, calendar: Calendar = .current) -> String? {
+        var groups: [Int] = []
+        var current = ""
+        for char in text {
+            if char.isASCII && char.isNumber {
+                current.append(char)
+            } else if !current.isEmpty {
+                groups.append(Int(current) ?? -1)
+                current = ""
+            }
+        }
+        if !current.isEmpty { groups.append(Int(current) ?? -1) }
+
+        let date: Date?
+        if groups.count >= 3, groups[0] >= 1000 {
+            date = make(year: groups[0], month: groups[1], day: groups[2], calendar: calendar)
+        } else if groups.count == 2 {
+            let thisYear = calendar.component(.year, from: today)
+            guard let candidate = make(year: thisYear, month: groups[0], day: groups[1], calendar: calendar) else {
+                return nil
+            }
+            let halfYearAgo = calendar.date(byAdding: .day, value: -183, to: calendar.startOfDay(for: today)) ?? today
+            date = candidate < halfYearAgo
+                ? make(year: thisYear + 1, month: groups[0], day: groups[1], calendar: calendar)
+                : candidate
+        } else {
+            date = nil
+        }
+        return date.map { string(from: $0, calendar: calendar) }
+    }
+
+    /// "12/14(월)".
+    static func label(_ key: String, calendar: Calendar = .current) -> String {
+        guard let date = date(from: key, calendar: calendar) else { return key }
+        let parts = calendar.dateComponents([.month, .day, .weekday], from: date)
+        let names = ["일", "월", "화", "수", "목", "금", "토"]
+        let weekday = names[((parts.weekday ?? 1) - 1 + 7) % 7]
+        return "\(parts.month ?? 0)/\(parts.day ?? 0)(\(weekday))"
+    }
+
+    private static func make(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
+        guard (1...12).contains(month), (1...31).contains(day) else { return nil }
+        guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else { return nil }
+        let check = calendar.dateComponents([.year, .month, .day], from: date)
+        guard check.year == year, check.month == month, check.day == day else { return nil }
+        return calendar.startOfDay(for: date)
+    }
+}

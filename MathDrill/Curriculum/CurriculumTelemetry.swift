@@ -106,7 +106,7 @@ struct CurriculumTelemetry {
     let planTitle: String?
     let examDate: Date?
     let dDay: Int?
-    let dailyBudgetMinutes: Int
+    var dailyBudgetMinutes: Int
     let notes: String
     let examProfileSummary: String?
     let scopeIsActive: Bool
@@ -118,11 +118,30 @@ struct CurriculumTelemetry {
     var previousPlanLine: String?
     /// Newest first, at most `suspectLimit`.
     var memorizationSuspects: [SuspectNote] = []
+    /// The plan's default daily budget; `dailyBudgetMinutes` is today's budget (the schedule's entry when it has one).
+    var baseBudgetMinutes: Int?
+    var scheduleNotes: String?
+    var dailySchedule: DailySchedule?
 
     static let defaultBudgetMinutes = 120
     static let recentErrorLimit = 12
     static let suspectLimit = 8
     static let fallbackSegmentPages = 10
+    static let scheduleDaysInPrompt = 21
+    /// A scheduled 0-minute day still gets a token queue rather than none.
+    static let minimumDayBudget = 10
+
+    var todayKey: String { DayKey.string(from: now) }
+
+    var todaySchedule: DailySchedule.Day? {
+        dailySchedule?.day(forKey: todayKey)
+    }
+
+    /// Today's budget: the schedule's entry for today, else the plan's default.
+    static func effectiveBudget(base: Int, schedule: DailySchedule?, now: Date) -> Int {
+        guard let day = schedule?.day(forKey: DayKey.string(from: now)) else { return base }
+        return max(minimumDayBudget, day.budgetMinutes)
+    }
 
     var aliasMap: [String: UUID] {
         Dictionary(books.map { ($0.alias.uppercased(), $0.bookID) }, uniquingKeysWith: { first, _ in first })
@@ -356,12 +375,14 @@ struct CurriculumTelemetry {
 
         let profileSummary = plan?.examProfileSummary.flatMap { $0.isEmpty ? nil : $0 }
             ?? Self.joinedProfiles(allBooks)
+        let baseBudget = plan?.dailyBudgetMinutes ?? defaultBudgetMinutes
+        let schedule = plan?.dailySchedule
 
         var telemetry = CurriculumTelemetry(now: now,
                                             planTitle: plan?.title,
                                             examDate: plan?.examDate,
                                             dDay: plan.map { $0.dDay(from: now) },
-                                            dailyBudgetMinutes: plan?.dailyBudgetMinutes ?? defaultBudgetMinutes,
+                                            dailyBudgetMinutes: Self.effectiveBudget(base: baseBudget, schedule: schedule, now: now),
                                             notes: plan?.notes ?? "",
                                             examProfileSummary: profileSummary,
                                             scopeIsActive: scopeIsActive,
@@ -371,6 +392,9 @@ struct CurriculumTelemetry {
                                             activity: activity,
                                             previousPlanLine: nil)
         telemetry.memorizationSuspects = Array(suspects.sorted { $0.createdAt > $1.createdAt }.prefix(suspectLimit))
+        telemetry.baseBudgetMinutes = baseBudget
+        telemetry.scheduleNotes = plan?.scheduleNotes.flatMap { $0.isEmpty ? nil : $0 }
+        telemetry.dailySchedule = schedule
         if let previous = plan?.latestPlan {
             let day = calendar.startOfDay(for: previous.createdAt)
             let progress = previous.todayQueue.map {
@@ -417,11 +441,19 @@ struct CurriculumTelemetry {
         } else {
             lines.append("[시험] 계획 없음 (날짜 미정) — 일반 진도 기준으로 짤 것")
         }
-        lines.append("[하루 예산] \(dailyBudgetMinutes)분")
+        if todaySchedule != nil, let baseBudgetMinutes {
+            lines.append("[하루 예산] 오늘 \(dailyBudgetMinutes)분 (날짜별 일정 기준 · 기본 하루 \(baseBudgetMinutes)분)")
+        } else {
+            lines.append("[하루 예산] \(dailyBudgetMinutes)분")
+        }
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedNotes.isEmpty {
             lines.append("[학생 메모] \(Self.clip(trimmedNotes, 600))")
         }
+        if let scheduleNotes = scheduleNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !scheduleNotes.isEmpty {
+            lines.append("[시간표·제약 메모] \(Self.clip(scheduleNotes, 800))")
+        }
+        lines.append(contentsOf: scheduleLines())
         if let examProfileSummary {
             lines.append("[학교 기출 경향]\n\(examProfileSummary)")
         }
@@ -482,6 +514,26 @@ struct CurriculumTelemetry {
             lines.append("[직전 계획] \(previousPlanLine)")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The agreed date-by-date math schedule from today on (read-only input for the planner).
+    func scheduleLines() -> [String] {
+        let upcoming = dailySchedule?.days(from: todayKey) ?? []
+        guard !upcoming.isEmpty else { return [] }
+        var lines = ["[날짜별 수학 일정 — 코치와 정한 것, 읽기 전용 (★ = 오늘)]"]
+        for day in upcoming.prefix(Self.scheduleDaysInPrompt) {
+            var line = (day.date == todayKey ? "★ " : "- ") + "\(DayKey.label(day.date)) \(day.budgetMinutes)분"
+            if !day.label.isEmpty { line += " · \(Self.clip(day.label, 30))" }
+            if !day.focus.isEmpty { line += " · \(Self.clip(day.focus, 80))" }
+            if !day.tasks.isEmpty {
+                line += " · 할 일: " + day.tasks.map { Self.clip($0, 60) }.joined(separator: "; ")
+            }
+            lines.append(line)
+        }
+        if upcoming.count > Self.scheduleDaysInPrompt {
+            lines.append("  … 외 \(upcoming.count - Self.scheduleDaysInPrompt)일")
+        }
+        return lines
     }
 
     private func bookLines(_ book: Book) -> [String] {

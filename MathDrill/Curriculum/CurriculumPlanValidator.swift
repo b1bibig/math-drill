@@ -3,6 +3,8 @@ import Foundation
 // MARK: - Raw model reply (lenient: every field may be missing or oddly typed)
 
 struct RawPlanReply: Decodable {
+    static let empty = RawPlanReply()
+
     var headline: String?
     var diagnosis: RawDiagnosis?
     var phases: [RawPhase]
@@ -15,6 +17,12 @@ struct RawPlanReply: Decodable {
         case todayQueueCamel = "todayQueue"
         case skips = "skip_recommendations"
         case skipsCamel = "skipRecommendations"
+    }
+
+    private init() {
+        phases = []
+        todayQueue = []
+        skips = []
     }
 
     init(from decoder: Decoder) throws {

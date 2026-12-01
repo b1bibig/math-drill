@@ -11,6 +11,8 @@ enum FileStore {
         case backups = "Backups"
         /// v1.1 variant-test ink (`Variants/<attemptID>.drawing`).
         case variants = "Variants"
+        /// v1.1 coach chat (`CurriculumChat/<planID>/history.json` + attached photos).
+        case curriculumChat = "CurriculumChat"
     }
 
     static var rootURL: URL {

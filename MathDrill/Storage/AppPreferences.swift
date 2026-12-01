@@ -48,6 +48,8 @@ enum PrefKey {
     static let migratedInputModeV1 = "migration.v1.inputMode"
     static let storeBackedUpPreV1 = "migration.v1.storeBackup"
     static let storeBackedUpPreV11 = "migration.v1_1.storeBackup"
+    /// ExamPlan gained `scheduleNotes` / `dailyScheduleJSON` (coach chat).
+    static let storeBackedUpPreV11b = "migration.v1_1b.storeBackup"
 }
 
 /// How the workbook canvas treats finger vs. Apple Pencil input.

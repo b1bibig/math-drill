@@ -15,6 +15,8 @@ struct ExamPlanEditor: View {
     @State private var budgetMinutes: Int
     @State private var notes: String
     @State private var autoReplanDaily: Bool
+    @State private var scheduleNotes: String
+    @State private var clearSchedule = false
     @State private var scope: [UUID: ScopeDraft]
     @State private var errorMessage: String?
     @State private var isConfirmingDelete = false
@@ -37,6 +39,7 @@ struct ExamPlanEditor: View {
         _budgetMinutes = State(initialValue: plan?.dailyBudgetMinutes ?? 120)
         _notes = State(initialValue: plan?.notes ?? "")
         _autoReplanDaily = State(initialValue: plan?.autoReplanDaily ?? true)
+        _scheduleNotes = State(initialValue: plan?.scheduleNotes ?? "")
         var drafts: [UUID: ScopeDraft] = [:]
         for entry in plan?.scope.books ?? [] {
             let ranges: [ClosedRange<Int>] = (entry.ranges ?? []).compactMap { pair in
@@ -73,6 +76,8 @@ struct ExamPlanEditor: View {
                 } footer: {
                     Text("선생님이 알려 준 출제 방식, 서술형 비중, 시험 시간 등. 커리 생성에 그대로 들어갑니다.")
                 }
+
+                scheduleSection
 
                 scopeSection
 
@@ -112,8 +117,25 @@ struct ExamPlanEditor: View {
                 Button("삭제", role: .destructive) { deletePlan() }
                 Button("취소", role: .cancel) {}
             } message: {
-                Text("커리 기록(계획)만 지워집니다. 풀이·채점 기록은 그대로입니다.")
+                Text("커리 기록(계획)과 코치 대화·첨부 사진만 지워집니다. 풀이·채점 기록은 그대로입니다.")
             }
+        }
+    }
+
+    // MARK: - Timetable / daily schedule
+
+    private var scheduleSection: some View {
+        Section {
+            TextField("예: 12/14(월) 국어·통합사회, 12/18(금) 공통수학2 / 학원 화·목 저녁",
+                      text: $scheduleNotes, axis: .vertical)
+                .lineLimit(2...8)
+            if let days = plan?.dailySchedule?.days, !days.isEmpty {
+                Toggle("날짜별 수학 일정 \(days.count)일 지우기", isOn: $clearSchedule)
+            }
+        } header: {
+            Text("시간표·제약 메모")
+        } footer: {
+            Text("커리 코치가 시간표 사진에서 채우거나 직접 고칩니다. 날짜별 수학 시간을 정할 때 쓰입니다(타과목 공부는 계획하지 않음).")
         }
     }
 
@@ -204,6 +226,11 @@ struct ExamPlanEditor: View {
         }
         target.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         target.autoReplanDaily = autoReplanDaily
+        let trimmedSchedule = scheduleNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.scheduleNotes = trimmedSchedule.isEmpty ? nil : trimmedSchedule
+        if clearSchedule {
+            target.dailyScheduleJSON = nil
+        }
         target.scope = ExamScope(books: entries)
         target.updatedAt = Date()
         if plan == nil {
@@ -216,6 +243,7 @@ struct ExamPlanEditor: View {
 
     private func deletePlan() {
         guard let plan else { return }
+        CurriculumChatService.shared.forget(planID: plan.id)
         modelContext.delete(plan)
         try? modelContext.save()
         dismiss()

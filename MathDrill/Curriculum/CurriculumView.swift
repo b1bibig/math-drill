@@ -66,6 +66,9 @@ struct CurriculumView: View {
                     weaknessSection(plan)
                 }
                 queueSection(plan, books: books)
+                if let activePlan {
+                    dailyScheduleSection(activePlan)
+                }
                 if !plan.skips.isEmpty {
                     skipSection(plan, books: books)
                 }
@@ -118,6 +121,15 @@ struct CurriculumView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        if let activePlan {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    CurriculumChatView(plan: activePlan)
+                } label: {
+                    Label("코치", systemImage: "bubble.left.and.text.bubble.right")
+                }
+            }
+        }
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 if !plans.isEmpty {
@@ -165,6 +177,17 @@ struct CurriculumView: View {
                     ExamPlanCard(plan: plan, bookCount: plan.scope.books.count)
                 }
                 .buttonStyle(.plain)
+                NavigationLink {
+                    CurriculumChatView(plan: plan)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("수학 코치와 일정 조율", systemImage: "bubble.left.and.text.bubble.right")
+                            .font(.callout.bold())
+                        Text("시간표 사진을 보내거나 말로 조율하면 날짜별 수학 플랜을 짜 줍니다.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("시험 계획이 없습니다")
@@ -339,6 +362,26 @@ struct CurriculumView: View {
         }
     }
 
+    // MARK: - Date-by-date schedule
+
+    @ViewBuilder
+    private func dailyScheduleSection(_ examPlan: ExamPlan) -> some View {
+        let todayKey = DayKey.string(from: now)
+        let days = examPlan.dailySchedule?.days(from: todayKey) ?? []
+        if !days.isEmpty {
+            Section {
+                ForEach(days) { day in
+                    DailyPlanRow(day: day, isToday: day.date == todayKey)
+                        .listRowBackground(day.date == todayKey ? Color.accentColor.opacity(0.12) : nil)
+                }
+            } header: {
+                Text("날짜별 수학 플랜 · \(days.count)일")
+            } footer: {
+                Text("코치 대화에서 정한 일정입니다. 오늘 예산은 오늘 줄의 수학 시간을 따르고, 커리 재계산도 이 일정을 기준으로 합니다.")
+            }
+        }
+    }
+
     // MARK: - Skips / roadmap
 
     private func skipSection(_ plan: CurriculumPlan, books: [UUID: StudyBook]) -> some View {
@@ -457,6 +500,53 @@ private struct ExamPlanCard: View {
         }
         .contentShape(Rectangle())
         .padding(.vertical, 4)
+    }
+}
+
+private struct DailyPlanRow: View {
+    let day: DailySchedule.Day
+    let isToday: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(DayKey.label(day.date))
+                    .font(.callout.monospacedDigit().bold())
+                if isToday {
+                    TagLabel(text: "오늘", color: .accentColor)
+                }
+                if !day.label.isEmpty {
+                    Text(day.label)
+                        .font(.callout)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(day.budgetMinutes == 0 ? "수학 쉼" : ExamPlanEditor.budgetText(day.budgetMinutes))
+                    .font(.callout.monospacedDigit().bold())
+                    .foregroundStyle(day.budgetMinutes == 0 ? Color.secondary : Color.primary)
+            }
+            if !day.focus.isEmpty {
+                Text(day.focus)
+                    .font(.callout)
+            }
+            ForEach(Array(day.tasks.enumerated()), id: \.offset) { _, task in
+                Label(task, systemImage: "circle.fill")
+                    .labelStyle(BulletLabelStyle())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private struct BulletLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            configuration.icon
+                .font(.system(size: 4))
+            configuration.title
+        }
     }
 }
 
