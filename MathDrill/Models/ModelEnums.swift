@@ -46,6 +46,15 @@ enum APICallPurpose: String, CaseIterable {
     case pageDeepGrading
     case pageHint
     case pageDeepHint
+    // v1.1 curriculum harness (raw values are stored in TokenUsageLog: never rename or delete)
+    case tocExtract
+    case curriculumPlan
+    case variantGenerate
+    case variantVerify
+    case variantExtract
+    case variantGrading
+    case examAnalysis
+    case examSummary
 
     var label: String {
         switch self {
@@ -63,8 +72,49 @@ enum APICallPurpose: String, CaseIterable {
         case .pageDeepGrading: return "페이지 정밀 채점"
         case .pageHint: return "페이지 힌트"
         case .pageDeepHint: return "페이지 정밀 힌트"
+        case .tocExtract: return "목차 추출"
+        case .curriculumPlan: return "커리 생성"
+        case .variantGenerate: return "변형 문제 생성"
+        case .variantVerify: return "변형 정답 검산"
+        case .variantExtract: return "변형 답 추출"
+        case .variantGrading: return "변형 채점"
+        case .examAnalysis: return "기출 분석"
+        case .examSummary: return "기출 경향 요약"
         }
     }
+}
+
+/// What a book is for in the exam curriculum (v1.1). Stored as `StudyBook.roleRaw`.
+enum BookRole: String, CaseIterable {
+    /// The exam pool: problems the school says it draws from (e.g. 10 printed problems, 6 on the exam).
+    case honeypot
+    /// Type drill books (유형서, 쎈 B).
+    case drill
+    /// The school's past exams.
+    case pastExam
+    /// Concept books and other references.
+    case reference
+
+    var label: String {
+        switch self {
+        case .honeypot: return "허니팟"
+        case .drill: return "유형서"
+        case .pastExam: return "학교 기출"
+        case .reference: return "개념·보조"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .honeypot: return "필수 출제풀 (시험에 그대로·변형 출제)"
+        case .drill: return "유형서 · 쎈 B 등 반복 훈련"
+        case .pastExam: return "학교 기출 (출제 경향 분석용)"
+        case .reference: return "개념서 · 보조 자료"
+        }
+    }
+
+    /// Short tag the curriculum prompt uses.
+    var promptTag: String { rawValue }
 }
 
 /// Which grading path produced an attempt's result.

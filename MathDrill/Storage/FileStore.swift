@@ -9,6 +9,8 @@ enum FileStore {
         case drawings = "Drawings"
         case snapshots = "Snapshots"
         case backups = "Backups"
+        /// v1.1 variant-test ink (`Variants/<attemptID>.drawing`).
+        case variants = "Variants"
     }
 
     static var rootURL: URL {
@@ -31,7 +33,7 @@ enum FileStore {
 
     static func ensureDirectories() {
         let manager = FileManager.default
-        for folder in [Folder.pdfs, .problems, .drawings, .snapshots] {
+        for folder in [Folder.pdfs, .problems, .drawings, .snapshots, .variants] {
             let url = rootURL.appendingPathComponent(folder.rawValue, isDirectory: true)
             try? manager.createDirectory(at: url, withIntermediateDirectories: true)
         }

@@ -285,7 +285,7 @@ enum PageGradingService {
         }
 
         attributeTiming(results: results, drawing: job.drawing, pageSize: composite.pageSize,
-                        cutoff: cutoff, pauses: work.pauses)
+                        cutoff: cutoff, pauses: work.pauses, bookTarget: job.book.targetSecondsPerProblem)
 
         var flagged: [Flagged] = []
         for result in results where result.attempted {
@@ -370,6 +370,7 @@ enum PageGradingService {
         grading.tutorModel = model
         center.setStage(.tutoring(flagged.count), pageKey: pageKey)
 
+        let bookTarget = grading.pageWork?.book?.targetSecondsPerProblem
         let chunks: [[Flagged]] = flagged.count >= parallelThreshold
             ? stride(from: 0, to: flagged.count, by: batchSize).map { Array(flagged[$0..<min($0 + batchSize, flagged.count)]) }
             : [flagged]
@@ -379,7 +380,7 @@ enum PageGradingService {
         // One extra round asks again only for numbers a cut-off (finish_reason "length") reply left out.
         for round in 0..<2 where !pending.isEmpty {
             let requests = pending.map { chunk in
-                tutorMessages(for: chunk, pageJPEG: pageJPEG, composite: composite)
+                tutorMessages(for: chunk, pageJPEG: pageJPEG, composite: composite, bookTarget: bookTarget)
             }
             let replies = await sendInParallel(requests, client: client, model: model)
             var retry: [[Flagged]] = []
@@ -411,13 +412,16 @@ enum PageGradingService {
         }
     }
 
-    private static func tutorMessages(for chunk: [Flagged], pageJPEG: Data, composite: PageComposite) -> (messages: [ChatMessage], maxTokens: Int) {
+    private static func tutorMessages(for chunk: [Flagged],
+                                      pageJPEG: Data,
+                                      composite: PageComposite,
+                                      bookTarget: Double?) -> (messages: [ChatMessage], maxTokens: Int) {
         var parts: [ChatContentPart] = [.text("[페이지 이미지]"), .jpeg(pageJPEG)]
         var table: [String] = ["[대상 문항]"]
         for item in chunk {
             let result = item.result
             let official = result.officialAnswer ?? "없음"
-            table.append("- \(result.numberLabel) | 공식 정답: \(official) | 1차 판독: \(item.firstPass) | \(timingLine(result))")
+            table.append("- \(result.numberLabel) | 공식 정답: \(official) | 1차 판독: \(item.firstPass) | \(timingLine(result, bookTarget: bookTarget))")
         }
         parts.append(.text(table.joined(separator: "\n")))
         for item in chunk {
@@ -556,7 +560,7 @@ enum PageGradingService {
             guard !results.isEmpty else { throw PageGradingError.noProblems }
 
             attributeTiming(results: results, drawing: job.drawing, pageSize: composite.pageSize,
-                            cutoff: cutoff, pauses: work.pauses)
+                            cutoff: cutoff, pauses: work.pauses, bookTarget: job.book.targetSecondsPerProblem)
             finish(grading, status: .done, message: nil, context: context)
             scheduleReviews(results, context: context)
             try? context.save()
@@ -592,7 +596,7 @@ enum PageGradingService {
         var previous = ["[대상 문항] \(result.numberLabel)",
                         "[공식 정답] \(result.officialAnswer ?? "없음")",
                         "[1차 판독] \(result.studentAnswer ?? "\"\"")",
-                        timingLine(result)]
+                        timingLine(result, bookTarget: book.targetSecondsPerProblem)]
         if let verdict = result.verdict {
             previous.append("[이전 판정] \(verdict.rawValue)")
         }
@@ -640,8 +644,8 @@ enum PageGradingService {
         }
     }
 
-    static func timingLine(_ result: PageProblemResult) -> String {
-        let limit = AppPreferences.overtimeLimitSeconds(isMultiStep: result.kind == .essay)
+    static func timingLine(_ result: PageProblemResult, bookTarget: Double? = nil) -> String {
+        let limit = AppPreferences.overtimeLimitSeconds(isMultiStep: result.kind == .essay, bookTarget: bookTarget)
         return "풀이 \(ElapsedTimeBadge.format(result.solveSeconds)) · 멈춤 \(result.stallCount)회(\(Int(result.stallSeconds))초) · "
             + "기준 \(ElapsedTimeBadge.format(limit)) · 힌트 \(result.hintsUsed)단계"
     }
@@ -699,7 +703,8 @@ enum PageGradingService {
                                 drawing: PKDrawing,
                                 pageSize: CGSize,
                                 cutoff: Date,
-                                pauses: [DateInterval]) {
+                                pauses: [DateInterval],
+                                bookTarget: Double? = nil) {
         let boxes: [(PageProblemResult, NormalizedRect)] = results.compactMap { result in
             guard result.attempted, let box = result.inkBBox ?? result.bbox else { return nil }
             return (result, box)
@@ -728,7 +733,8 @@ enum PageGradingService {
             result.stallCount = summary.stallCount
             result.stallSeconds = summary.stallSeconds
             result.firstStrokeAt = summary.firstStrokeAt
-            let limit = AppPreferences.overtimeLimitSeconds(isMultiStep: result.kind == .essay)
+            // v1.1: the book's own target (e.g. a honeypot cut time) wins over the global setting.
+            let limit = AppPreferences.overtimeLimitSeconds(isMultiStep: result.kind == .essay, bookTarget: bookTarget)
             result.isOvertime = result.solveSeconds > limit
         }
     }

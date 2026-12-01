@@ -29,6 +29,30 @@ enum LenientField {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// An integer from a number, "12", "12.0", or the first digit run of text such as "p.12" / "D-14" (sign kept
+    /// only when it directly precedes the digits, so "D-14" reads as -14 — callers take `abs` where needed).
+    static func int<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> Int? {
+        if let value = try? container.decodeIfPresent(Int.self, forKey: key) { return value }
+        if let value = try? container.decodeIfPresent(Double.self, forKey: key), value.isFinite {
+            return Int(value.rounded())
+        }
+        guard let text = string(container, key) else { return nil }
+        return parseInt(text)
+    }
+
+    static func parseInt(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Int(trimmed) { return value }
+        if let value = Double(trimmed), value.isFinite { return Int(value.rounded()) }
+        let chars = Array(trimmed)
+        guard let start = chars.firstIndex(where: { $0.isASCII && $0.isNumber }) else { return nil }
+        var end = start
+        while end < chars.count && chars[end].isASCII && chars[end].isNumber { end += 1 }
+        guard let magnitude = Int(String(chars[start..<end])) else { return nil }
+        let negative = start > 0 && (chars[start - 1] == "-" || chars[start - 1] == "−")
+        return negative ? -magnitude : magnitude
+    }
+
     /// Accepts true/false, "true"/"yes"/"예", or 1/0.
     static func bool<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K, default fallback: Bool = false) -> Bool {
         if let flag = try? container.decodeIfPresent(Bool.self, forKey: key) {

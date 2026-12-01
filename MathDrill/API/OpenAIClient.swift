@@ -106,17 +106,15 @@ final class OpenAIClient {
 
     func chat(model: String,
               messages: [ChatMessage],
-              maxTokens: Int,
-              temperature: Double? = nil) async throws -> ChatResult {
-        var body: [String: Any] = [
+              maxTokens: Int) async throws -> ChatResult {
+        // Sampling parameters (`temperature`, `top_p`, `top_k`) are never sent: current Claude models reject
+        // non-default values with HTTP 400, so the request body has no way to carry them.
+        let body: [String: Any] = [
             "model": model,
             "messages": messages.map { $0.jsonObject },
             "max_tokens": maxTokens,
             "stream": false
         ]
-        if let temperature {
-            body["temperature"] = temperature
-        }
 
         var request = URLRequest(url: configuration.endpoint.chatCompletionsURL)
         request.httpMethod = "POST"

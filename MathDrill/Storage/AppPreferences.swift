@@ -37,9 +37,17 @@ enum PrefKey {
     /// `PageWork.id`s of the pages finished just before the current break.
     static let breakReportPageIDs = "break.reportPageIDs"
 
+    // v1.1 curriculum harness
+    /// Blind second solve of every generated variant before it is shown (on by default).
+    static let variantVerifyAnswers = "variant.verifyAnswers"
+    /// `"<planID>|yyyy-MM-dd"` of the last automatic re-plan attempt, so a failing call is not retried
+    /// every time the tab appears.
+    static let curriculumLastAutoAttempt = "curriculum.lastAutoAttempt"
+
     // One-time migrations
     static let migratedInputModeV1 = "migration.v1.inputMode"
     static let storeBackedUpPreV1 = "migration.v1.storeBackup"
+    static let storeBackedUpPreV11 = "migration.v1_1.storeBackup"
 }
 
 /// How the workbook canvas treats finger vs. Apple Pencil input.
@@ -79,7 +87,8 @@ enum AppPreferences {
             PrefKey.canvasInputMode: CanvasInputMode.auto.rawValue,
             PrefKey.canvasShowDiagnostics: false,
             PrefKey.excludeRedInkInGrading: false,
-            PrefKey.workbookShowBadges: true
+            PrefKey.workbookShowBadges: true,
+            PrefKey.variantVerifyAnswers: true
         ])
     }
 
@@ -127,6 +136,18 @@ enum AppPreferences {
         let minutes = max(1, defaults.integer(forKey: key))
         return Double(minutes) * 60
     }
+
+    /// v1.1: a book's own target (`StudyBook.targetSecondsPerProblem`) replaces the global limit for
+    /// choice / short problems; essays get max(global essay limit, target x 2).
+    static func overtimeLimitSeconds(isMultiStep: Bool, bookTarget: Double?) -> Double {
+        guard let bookTarget, bookTarget > 0 else { return overtimeLimitSeconds(isMultiStep: isMultiStep) }
+        if isMultiStep {
+            return max(overtimeLimitSeconds(isMultiStep: true), bookTarget * 2)
+        }
+        return bookTarget
+    }
+
+    static var variantVerifyAnswers: Bool { defaults.bool(forKey: PrefKey.variantVerifyAnswers) }
 }
 
 /// Normalizes user-entered base URLs so both "https://host" and "https://host/v1/chat/completions" work.

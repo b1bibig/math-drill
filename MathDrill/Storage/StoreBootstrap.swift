@@ -19,7 +19,10 @@ final class StoreBootstrap {
         PageWork.self,
         PageGrading.self,
         PageProblemResult.self,
-        PageHint.self
+        PageHint.self,
+        // v1.1 curriculum harness (new entities only; StudyBook gained optional fields → lightweight migration)
+        ExamPlan.self,
+        VariantAttempt.self
     ]
 
     private static var storeURL: URL {
@@ -35,7 +38,8 @@ final class StoreBootstrap {
         FileStore.ensureDirectories()
         let support = Self.storeURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        Self.backupBeforeV1IfNeeded()
+        Self.backupOnce(flagKey: PrefKey.storeBackedUpPreV1, folderPrefix: "pre-v1-")
+        Self.backupOnce(flagKey: PrefKey.storeBackedUpPreV11, folderPrefix: "pre-v1.1-")
         do {
             let schema = Schema(Self.modelTypes)
             let configuration = ModelConfiguration(schema: schema, url: Self.storeURL)
@@ -49,30 +53,30 @@ final class StoreBootstrap {
         }
     }
 
-    /// Copies (never moves) the v0.x store once, before the v1.0 schema opens it for the first time.
-    /// A fresh install has nothing to copy and is simply marked done. On failure the flag stays unset so
-    /// the next launch tries again; opening the store is never blocked by this.
-    static func backupBeforeV1IfNeeded() {
+    /// Copies (never moves) the store once per schema step, before the new schema opens it for the first time
+    /// (`pre-v1-`: v0.x → v1.0, `pre-v1.1-`: v1.0 → v1.1). A fresh install has nothing to copy and is simply marked
+    /// done. On failure the flag stays unset so the next launch tries again; opening the store is never blocked.
+    static func backupOnce(flagKey: String, folderPrefix: String) {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: PrefKey.storeBackedUpPreV1) else { return }
+        guard !defaults.bool(forKey: flagKey) else { return }
         let manager = FileManager.default
         let base = storeURL
         guard manager.fileExists(atPath: base.path) else {
-            defaults.set(true, forKey: PrefKey.storeBackedUpPreV1)
+            defaults.set(true, forKey: flagKey)
             return
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let folder = FileStore.rootURL
             .appendingPathComponent(FileStore.Folder.backups.rawValue, isDirectory: true)
-            .appendingPathComponent("pre-v1-" + formatter.string(from: Date()), isDirectory: true)
+            .appendingPathComponent(folderPrefix + formatter.string(from: Date()), isDirectory: true)
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             for path in [base.path, base.path + "-wal", base.path + "-shm"] where manager.fileExists(atPath: path) {
                 let source = URL(fileURLWithPath: path)
                 try manager.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent))
             }
-            defaults.set(true, forKey: PrefKey.storeBackedUpPreV1)
+            defaults.set(true, forKey: flagKey)
         } catch {
             // Retry next launch.
         }

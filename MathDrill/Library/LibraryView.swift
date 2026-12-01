@@ -12,6 +12,7 @@ struct LibraryView: View {
     @State private var isWorking = false
     @State private var errorMessage: String?
     @State private var bookPendingDeletion: StudyBook?
+    @State private var bookForSettings: StudyBook?
 
     private let columns = [GridItem(.adaptive(minimum: 180, maximum: 240), spacing: 20)]
 
@@ -36,6 +37,9 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(item: $bookForSettings) { book in
+            BookSettingsSheet(book: book)
+        }
         .alert("오류", isPresented: errorBinding) {
             Button("확인", role: .cancel) {}
         } message: {
@@ -47,7 +51,7 @@ struct LibraryView: View {
             Button("삭제", role: .destructive) { deletePendingBook() }
             Button("취소", role: .cancel) { bookPendingDeletion = nil }
         } message: {
-            Text("PDF, 페이지 필기, 잘라낸 문제, 풀이·채점·복습 기록이 모두 삭제됩니다.")
+            Text("PDF, 페이지 필기, 잘라낸 문제, 풀이·채점·복습·변형 테스트 기록이 모두 삭제되고 시험 범위에서도 빠집니다.")
         }
     }
 
@@ -66,6 +70,11 @@ struct LibraryView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            Button {
+                                bookForSettings = book
+                            } label: {
+                                Label("책 설정 (역할·목차·목표 시간)", systemImage: "slider.horizontal.3")
+                            }
                             Button(role: .destructive) {
                                 bookPendingDeletion = book
                             } label: {
@@ -172,6 +181,9 @@ struct LibraryView: View {
             FileStore.delete(item.reviewDrawingRelativePath)
             modelContext.delete(item)
         }
+        // v1.1 records reference the book by id only (no relationship), so no cascade reaches them either.
+        VariantStore.deleteAll(bookID: book.id, in: modelContext)
+        ExamPlanStore.removeBook(book.id, in: modelContext)
         let pdfPath = book.pdfRelativePath
         modelContext.delete(book)
         try? modelContext.save()
@@ -234,6 +246,19 @@ private struct BookCardView: View {
             Text(book.title)
                 .font(.headline)
                 .lineLimit(2)
+            HStack(spacing: 6) {
+                if let role = book.role {
+                    TagLabel(text: role.label, color: role.tint)
+                } else {
+                    TagLabel(text: "역할 미지정", color: .secondary)
+                }
+                if let toc = book.toc, !toc.units.isEmpty {
+                    TagLabel(text: "목차 \(toc.units.count)", color: .teal)
+                }
+                if let target = book.targetSecondsPerProblem {
+                    TagLabel(text: "⏱ \(ElapsedTimeBadge.format(target))", color: .indigo)
+                }
+            }
             Text("\(book.pageCount)쪽 · 푼 쪽 \(book.pageIndexesWithInk.count) · 최근 p.\(book.lastPageIndex + 1)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
