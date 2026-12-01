@@ -6,6 +6,8 @@ import CoreGraphics
 enum BookSourceKind: String, CaseIterable {
     case importedPDF
     case scannedPDF
+    /// v1.1 A4 PDF typeset from photos by the OCR model (photo recon). Clean vector pages: never whitened.
+    case reconstructedPDF
 }
 
 enum ProblemSource: String, CaseIterable {
@@ -55,6 +57,8 @@ enum APICallPurpose: String, CaseIterable {
     case variantGrading
     case examAnalysis
     case examSummary
+    case problemRecon
+    case problemReconDeep
 
     var label: String {
         switch self {
@@ -80,6 +84,8 @@ enum APICallPurpose: String, CaseIterable {
         case .variantGrading: return "변형 채점"
         case .examAnalysis: return "기출 분석"
         case .examSummary: return "기출 경향 요약"
+        case .problemRecon: return "문제 재구성"
+        case .problemReconDeep: return "정밀 재구성"
         }
     }
 }

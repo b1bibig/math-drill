@@ -51,6 +51,7 @@ targets:
       - sdk: CoreImage.framework
       - sdk: VisionKit.framework
       - sdk: WebKit.framework
+      - sdk: PhotosUI.framework
 
 schemes:
   MathDrill:

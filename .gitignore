@@ -20,3 +20,15 @@ build.log
 *.xcconfig.local
 .env
 .env.*
+
+# Problem-recon scratch output and book photos (copyrighted; never commit)
+/out.html
+/out.png
+/out.pdf
+/out/
+tools/problem-recon/out.*
+tools/problem-recon/p[0-9]*.html
+tools/problem-recon/*.jpg
+tools/problem-recon/*.jpeg
+tools/problem-recon/*.png
+tools/problem-recon/*.heic

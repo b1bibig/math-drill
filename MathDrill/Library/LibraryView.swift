@@ -13,6 +13,8 @@ struct LibraryView: View {
     @State private var errorMessage: String?
     @State private var bookPendingDeletion: StudyBook?
     @State private var bookForSettings: StudyBook?
+    @State private var isReconPresented = false
+    @State private var bookForReconAppend: StudyBook?
 
     private let columns = [GridItem(.adaptive(minimum: 180, maximum: 240), spacing: 20)]
 
@@ -40,6 +42,12 @@ struct LibraryView: View {
         .sheet(item: $bookForSettings) { book in
             BookSettingsSheet(book: book)
         }
+        .fullScreenCover(isPresented: $isReconPresented) {
+            ReconFlowView(appendBook: nil)
+        }
+        .fullScreenCover(item: $bookForReconAppend) { book in
+            ReconFlowView(appendBook: book)
+        }
         .alert("오류", isPresented: errorBinding) {
             Button("확인", role: .cancel) {}
         } message: {
@@ -60,7 +68,7 @@ struct LibraryView: View {
         if books.isEmpty {
             ContentUnavailableView("책이 없습니다",
                                    systemImage: "books.vertical",
-                                   description: Text("파일 앱에서 PDF를 가져오거나 문서를 스캔하세요."))
+                                   description: Text("파일 앱에서 PDF를 가져오거나, 문서를 스캔하거나, 문제집 사진을 AI로 조판하세요."))
         } else {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 24) {
@@ -74,6 +82,13 @@ struct LibraryView: View {
                                 bookForSettings = book
                             } label: {
                                 Label("책 설정 (역할·목차·목표 시간)", systemImage: "slider.horizontal.3")
+                            }
+                            if ReconPlanning.canAppend(to: book.sourceKind) {
+                                Button {
+                                    bookForReconAppend = book
+                                } label: {
+                                    Label("사진 AI 조판으로 쪽 이어붙이기", systemImage: "text.badge.plus")
+                                }
                             }
                             Button(role: .destructive) {
                                 bookPendingDeletion = book
@@ -94,6 +109,13 @@ struct LibraryView: View {
             if isWorking {
                 ProgressView()
             }
+            Button {
+                isReconPresented = true
+            } label: {
+                Label("사진 AI 조판", systemImage: "wand.and.stars")
+            }
+            .disabled(isWorking)
+
             Button {
                 isScannerPresented = true
             } label: {
@@ -249,6 +271,9 @@ private struct BookCardView: View {
                 .font(.headline)
                 .lineLimit(2)
             HStack(spacing: 6) {
+                if book.sourceKind == .reconstructedPDF {
+                    TagLabel(text: "AI 조판", color: .purple)
+                }
                 if let role = book.role {
                     TagLabel(text: role.label, color: role.tint)
                 } else {

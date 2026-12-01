@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>재구성</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  @page { size: A4; margin: 16mm 18mm; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font-family: "Noto Serif KR", "Noto Serif CJK KR", "Batang", serif; font-size: 11pt; line-height: 1.65; color: #000; }
+  .page-title { font-size: 10pt; color: #555; border-bottom: 0.5pt solid #888; margin: 0 0 4mm; padding-bottom: 1mm; }
+  .concept { border: 0.6pt solid #888; background: #f3f3f3; border-radius: 2mm; padding: 2mm 4mm; margin: 0 0 5mm; font-size: 10pt; break-inside: avoid; }
+  .concept .title { font-weight: bold; margin-bottom: 1mm; }
+  .problem { margin: 0 0 7mm; break-inside: avoid; }
+  .problem .header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.5mm; }
+  .problem .num { font-weight: bold; font-size: 13pt; }
+  .problem .tag { font-size: 9pt; margin-left: 2mm; }
+  .problem .ref { font-size: 9pt; color: #555; }
+  .problem p { margin: 0 0 1.5mm; }
+  .bogi { border: 0.6pt solid #000; border-radius: 1.5mm; padding: 1.5mm 4mm; margin: 2mm 0; }
+  .bogi .label { font-size: 9pt; font-weight: bold; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5mm 4mm; margin-top: 1.5mm; }
+  .choices.one-col { grid-template-columns: 1fr; }
+  .choices.two-col { grid-template-columns: repeat(2, 1fr); }
+  .with-figure { display: flex; gap: 6mm; align-items: flex-start; }
+  .with-figure > .text { flex: 1 1 auto; }
+  .with-figure > .figure svg { width: 55mm; height: auto; }
+  .katex-display { margin: 1.5mm 0; }
+</style>
+</head>
+<body>
+<!--CONTENT-->
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    renderMathInElement(document.body, {
+      delimiters: [ { left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false } ],
+      throwOnError: false
+    });
+  });
+</script>
+</body>
+</html>
