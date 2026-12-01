@@ -170,8 +170,8 @@ struct VariantLaunchView: View {
                 stage = nil
             }
             do {
-                let source = VariantService.resolve(book: book, pageIndex: pageIndex, numberLabel: numberLabel,
-                                                    context: modelContext)
+                let source = VariantSource.resolve(book: book, pageIndex: pageIndex, numberLabel: numberLabel,
+                                                   context: modelContext)
                 let made = try await VariantService.generate(source: source,
                                                              book: book,
                                                              count: wanted,

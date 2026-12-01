@@ -48,7 +48,7 @@ enum ReconLibrary {
               let merged = PDFDocument(url: FileStore.url(for: book.pdfRelativePath)) else {
             throw LibraryError.unreadablePDF
         }
-        let range = ReconPlanning.appendedPageRange(existingPageCount: merged.pageCount, addedPageCount: addition.pageCount)
+        let range = ReconPlanning.appendedRange(existingPageCount: merged.pageCount, addedPageCount: addition.pageCount)
         for index in 0..<addition.pageCount {
             guard let page = addition.page(at: index)?.copy() as? PDFPage else { throw LibraryError.unreadablePDF }
             merged.insert(page, at: merged.pageCount)

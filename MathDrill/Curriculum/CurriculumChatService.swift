@@ -56,6 +56,12 @@ final class CurriculumChatService {
 
     static var hasDeepModel: Bool { APIConfiguration.deepModelIfSet() != nil }
 
+    /// API address, key and at least one chat model (tutor or deep) are set.
+    static var isConfigured: Bool {
+        guard (try? APIConfiguration.current()) != nil else { return false }
+        return model(useDeep: false) != nil
+    }
+
     /// Sonnet (tutor) by default; the deep model only when asked for (or when it is the only one set).
     static func model(useDeep: Bool) -> String? {
         let deep = APIConfiguration.deepModelIfSet()
