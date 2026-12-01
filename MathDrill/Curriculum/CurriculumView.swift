@@ -327,9 +327,15 @@ struct CurriculumView: View {
                 row
             }
         case .variant:
-            // Variant tests arrive in M2; the row is shown but cannot be opened yet.
-            row
-                .opacity(0.6)
+            if let book, let start = item.startIndex {
+                NavigationLink {
+                    VariantLaunchView(book: book, pageIndex: start, numberLabel: item.numberLabel)
+                } label: {
+                    row
+                }
+            } else {
+                row
+            }
         }
     }
 
@@ -499,11 +505,6 @@ private struct QueueRowView: View {
                     Text(item.reason)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-                if item.kind == .variant {
-                    Text("변형 테스트는 다음 업데이트에서 열립니다.")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
                 }
             }
             Spacer(minLength: 8)

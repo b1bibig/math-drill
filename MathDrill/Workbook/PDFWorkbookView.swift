@@ -38,6 +38,8 @@ struct PDFWorkbookView: View {
     @State private var showsOriginalInk = false
     /// Hints opened before this instant don't count against a review attempt.
     @State private var sessionStart = Date()
+    /// v1.1: the variant test being opened (pushed on the same navigation stack).
+    @State private var variantLaunch: VariantLaunch?
 
     init(book: StudyBook, mode: WorkbookMode = .normal, startPageIndex: Int? = nil) {
         _book = Bindable(book)
@@ -150,6 +152,9 @@ struct PDFWorkbookView: View {
         .sheet(isPresented: $isLegacyPresented) {
             LegacyProblemsSheet(book: book)
         }
+        .navigationDestination(item: $variantLaunch) { launch in
+            VariantLaunchView(book: book, pageIndex: launch.pageIndex, numberLabel: launch.numberLabel)
+        }
         .confirmationDialog(reviewItem == nil ? "이 페이지의 필기를 모두 지울까요?" : "복습 필기를 모두 지울까요?",
                             isPresented: $isConfirmingClear,
                             titleVisibility: .visible) {
@@ -247,6 +252,10 @@ struct PDFWorkbookView: View {
                                currentInk: {
                                    canvas.flush()
                                    return (canvas.drawing, canvas.pageSize)
+                               },
+                               openVariant: { result in
+                                   variantLaunch = VariantLaunch(pageIndex: result.pageIndex,
+                                                                 numberLabel: result.numberLabel)
                                }))
     }
 
@@ -276,8 +285,17 @@ struct PDFWorkbookView: View {
                 } else {
                     openInspector(inspectorTab)
                 }
-            }
+            },
+            openVariantTest: reviewItem == nil ? {
+                variantLaunch = VariantLaunch(pageIndex: pageIndex, numberLabel: focusedNumberLabel)
+            } : nil
         )
+    }
+
+    /// The number of the result focused in the panel, to preselect it for a variant test.
+    private var focusedNumberLabel: String? {
+        guard let focusedResultID else { return nil }
+        return displayedGrading?.results?.first { $0.id == focusedResultID }?.numberLabel
     }
 
     private func openInspector(_ tab: InspectorTab) {
@@ -487,6 +505,13 @@ struct PDFWorkbookView: View {
             DrawingStore.shared.waitUntilWritten()
         }
     }
+}
+
+/// A variant test request from the workbook (v1.1).
+struct VariantLaunch: Identifiable, Hashable {
+    let id = UUID()
+    let pageIndex: Int
+    let numberLabel: String?
 }
 
 // MARK: - Review mode bar

@@ -23,6 +23,7 @@ struct BookSettingsSheet: View {
     private enum Route: Hashable {
         case extractTOC
         case editTOC
+        case examAnalysis
     }
 
     @State private var path: [Route] = []
@@ -64,6 +65,8 @@ struct BookSettingsSheet: View {
                     TOCEditorView(pageCount: book.pageCount, draft: $tocDraft) {
                         saveTOC()
                     }
+                case .examAnalysis:
+                    ExamAnalysisView(book: book)
                 }
             }
             .confirmationDialog("목차를 삭제할까요?", isPresented: $isConfirmingTOCDelete, titleVisibility: .visible) {
@@ -188,17 +191,28 @@ struct BookSettingsSheet: View {
         path = []
     }
 
-    // MARK: - Exam profile (filled in M2)
+    // MARK: - Exam profile (v1.1 요구 4)
 
     private var examProfileSection: some View {
-        Section("출제 경향 분석") {
+        Section {
             if let summary = book.examProfile?.summary, !summary.isEmpty {
                 Text(summary)
                     .font(.callout)
+                    .lineLimit(6)
             } else {
-                Text("아직 분석 결과가 없습니다. 기출 경향 분석은 다음 업데이트에서 추가됩니다.")
+                Text("아직 분석 결과가 없습니다.")
                     .foregroundStyle(.secondary)
             }
+            Button {
+                path = [.examAnalysis]
+            } label: {
+                Label(book.examProfile == nil ? "기출 경향 분석" : "분석 결과 · 다시 분석",
+                      systemImage: "chart.bar.doc.horizontal")
+            }
+        } header: {
+            Text("출제 경향 분석")
+        } footer: {
+            Text("시험지별로 쪽 범위를 나눠 튜터 모델이 한 회분씩 읽고, 종합 요약은 활성 시험 계획에 자동으로 들어가 커리 생성에 쓰입니다.")
         }
     }
 }

@@ -31,6 +31,8 @@ struct PageInspectorActions {
     var close: () -> Void
     /// The ink as it is right now (saved first) and the canonical page size it lives in.
     var currentInk: () -> (drawing: PKDrawing, pageSize: CGSize)
+    /// v1.1: opens a variant test (AI twin problem) for this problem; nil hides the button.
+    var openVariant: ((PageProblemResult) -> Void)? = nil
 }
 
 /// Side panel (landscape) / bottom drawer (portrait) of the workbook: [채점 | 힌트].
@@ -380,6 +382,7 @@ struct PageInspectorPanel: View {
 
             verdictButtons(result)
             deepButtons(result)
+            variantButton(result)
         }
         .padding(10)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
@@ -453,6 +456,20 @@ struct PageInspectorPanel: View {
         ReviewScheduler.apply(result: result, in: modelContext)
         try? modelContext.save()
         center.didSave()
+    }
+
+    /// v1.1: re-test the problem on an AI-made twin (numbers / conditions changed) on blank paper.
+    @ViewBuilder
+    private func variantButton(_ result: PageProblemResult) -> some View {
+        if let openVariant = actions.openVariant, reviewTarget == nil, result.attempted, !result.isPending {
+            Button {
+                openVariant(result)
+            } label: {
+                Label("변형 풀기 (숫자·조건 바꾼 쌍둥이)", systemImage: "shuffle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
     }
 
     @ViewBuilder

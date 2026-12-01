@@ -31,6 +31,26 @@ struct StudySettingsSection: View {
     }
 }
 
+/// v1.1 AI curriculum harness settings.
+struct CurriculumSettingsSection: View {
+    @AppStorage(PrefKey.variantVerifyAnswers) private var variantVerifyAnswers = true
+
+    var body: some View {
+        Section {
+            Toggle("변형 정답 검산 (블라인드 재풀이)", isOn: $variantVerifyAnswers)
+        } header: {
+            Text("AI 커리 · 변형 테스트")
+        } footer: {
+            Text("""
+            변형 문제를 만든 뒤 튜터 모델이 정답을 모르는 채로 한 번 더 풀어 정답을 확인합니다. 다르면 한 번 다시 만들고, \
+            그래도 다르면 "정답 미검증·참고용"으로 표시합니다. 끄면 변형 1문제당 호출이 1회 줄지만 정답은 참고용이 됩니다.
+            커리 생성은 정밀 모델이 있으면 정밀 모델, 없으면 튜터 모델을 씁니다. 시험 계획의 "하루 한 번 자동 재계산"은 \
+            커리 탭을 그날 처음 열 때 1회만 호출합니다. 호출별 토큰은 아래 토큰 사용량에 목적별로 집계됩니다.
+            """)
+        }
+    }
+}
+
 struct CanvasSettingsSection: View {
     @AppStorage(PrefKey.canvasInputMode) private var inputModeRaw = CanvasInputMode.auto.rawValue
     @AppStorage(PrefKey.canvasShowDiagnostics) private var showDiagnostics = false

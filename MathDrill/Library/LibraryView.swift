@@ -187,6 +187,8 @@ struct LibraryView: View {
         let pdfPath = book.pdfRelativePath
         modelContext.delete(book)
         try? modelContext.save()
+        ExamAnalysisService.refreshPlanSummary(context: modelContext)
+        try? modelContext.save()
         Task { await PageImageStore.shared.forget(pdfRelativePath: pdfPath) }
     }
 }

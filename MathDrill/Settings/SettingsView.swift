@@ -7,6 +7,7 @@ struct SettingsView: View {
             APISettingsSection()
             CanvasSettingsSection()
             StudySettingsSection()
+            CurriculumSettingsSection()
             BreakSettingsSection()
             UsageSettingsSection()
             Section("저장 위치") {

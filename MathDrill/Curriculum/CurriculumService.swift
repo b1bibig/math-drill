@@ -11,7 +11,7 @@ final class CurriculumService {
     static let shared = CurriculumService()
 
     /// Variant tests ship in M2; until then the planner is told not to schedule them and the validator drops them.
-    static let variantTestsEnabled = false
+    static let variantTestsEnabled = true
     /// Thinking (always on for Opus 5.5) counts against this, so it is generous.
     static let maxTokens = 16_000
 

@@ -246,11 +246,60 @@ struct ExamScope: Codable, Equatable {
 
 // MARK: - Past-exam profile (filled by the exam analysis in M2)
 
-/// `StudyBook.examProfileJSON`. M1 only reads the summary; the rest is kept as written.
+/// `StudyBook.examProfileJSON` (past-exam books): per-exam "map" results (kept as a cache so a re-run only redoes
+/// failed or new exams), the "reduce" profile, and a short summary that is injected into the curriculum prompt.
 struct ExamProfile: Codable, Equatable {
     var v: Int = 1
     var summary: String?
     var analyzedAt: Double?
+    var exams: [Exam]?
+    var profile: Detail?
+    var model: String?
+
+    /// One exam paper (a page range of the book) read by the map step.
+    struct Exam: Codable, Equatable, Identifiable {
+        /// `"<start>-<end>"` (0-based PDF pages); the cache key.
+        var key: String
+        var startIndex: Int
+        var endIndex: Int
+        var title: String?
+        var problemCount: Int?
+        var units: [UnitShare]?
+        var difficulty: Difficulty?
+        var killerPatterns: [String]?
+        var essayFeatures: [String]?
+        var notes: String?
+        var error: String?
+        var model: String?
+        var analyzedAt: Double?
+
+        var id: String { key }
+        var succeeded: Bool { error == nil && analyzedAt != nil }
+
+        static func key(startIndex: Int, endIndex: Int) -> String { "\(startIndex)-\(endIndex)" }
+    }
+
+    struct UnitShare: Codable, Equatable {
+        var unit: String
+        /// Problem count (map) or share 0...1 (reduce).
+        var value: Double
+    }
+
+    struct Difficulty: Codable, Equatable {
+        var easy: Int?
+        var medium: Int?
+        var hard: Int?
+        var killer: Int?
+    }
+
+    /// The reduce step: the school's tendencies across all analyzed exams.
+    struct Detail: Codable, Equatable {
+        var difficulty: String?
+        var unitWeights: [UnitShare]?
+        var killerPatterns: [String]?
+        var essay: String?
+        var timeStrategy: String?
+    }
 
     static func decode(_ json: String?) -> ExamProfile? {
         CodableJSON.decode(ExamProfile.self, from: json)

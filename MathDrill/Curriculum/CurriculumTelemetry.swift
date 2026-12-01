@@ -34,6 +34,8 @@ struct CurriculumTelemetry {
         var noKey = 0
         var review = Counts()
         var variants = Counts()
+        /// Variants failed (by verdict) whose source problem was last solved correctly: a memorized answer.
+        var memorizationSuspects = 0
 
         var hasActivity: Bool { inkPages > 0 || problems > 0 || review.total > 0 || variants.total > 0 }
         var averageSolve: Double? { solveSamples > 0 ? solveSecondsSum / Double(solveSamples) : nil }
@@ -59,9 +61,18 @@ struct CurriculumTelemetry {
         var minutesPerPage: Double?
         var dueReviews = 0
         var variants = Counts()
+        var memorizationSuspects = 0
         var gradedProblems = 0
 
         var inScope: Bool { scopeRanges != nil }
+    }
+
+    /// Source problem was right (latest page grading) but its variant was not.
+    struct SuspectNote {
+        let alias: String
+        let pageIndex: Int
+        let number: String
+        let createdAt: Date
     }
 
     struct ErrorNote {
@@ -105,9 +116,12 @@ struct CurriculumTelemetry {
     var activity: Activity
     /// Previous plan (headline + how much of its queue got done), for stability.
     var previousPlanLine: String?
+    /// Newest first, at most `suspectLimit`.
+    var memorizationSuspects: [SuspectNote] = []
 
     static let defaultBudgetMinutes = 120
     static let recentErrorLimit = 12
+    static let suspectLimit = 8
     static let fallbackSegmentPages = 10
 
     var aliasMap: [String: UUID] {
@@ -186,6 +200,7 @@ struct CurriculumTelemetry {
 
         var telemetryBooks: [CurriculumTelemetry.Book] = []
         var errors: [ErrorNote] = []
+        var suspects: [SuspectNote] = []
         var activity = Activity()
         var activeDays = Set<Date>()
 
@@ -256,7 +271,8 @@ struct CurriculumTelemetry {
 
             // Problems: first and latest whole-page attempt per problem, review attempts apart.
             let byKey = Dictionary(grouping: resultsByBook[studyBook.id] ?? [], by: { $0.problemKey })
-            for (_, attempts) in byKey {
+            var latestCorrectKeys = Set<String>()
+            for (key, attempts) in byKey {
                 let sorted = attempts.sorted { $0.createdAt < $1.createdAt }
                 var pageAttempts: [(PageProblemResult, PageVerdict)] = []
                 for attempt in sorted {
@@ -295,6 +311,7 @@ struct CurriculumTelemetry {
                 segments[index].latest.total += 1
                 let result = latest.0
                 if latest.1 == .correct {
+                    latestCorrectKeys.insert(key)
                     segments[index].latest.correct += 1
                     if result.hintsUsed == 0 { segments[index].noHintCorrect += 1 }
                 }
@@ -318,6 +335,14 @@ struct CurriculumTelemetry {
                 if let index = segmentIndex(attempt.pageIndex) {
                     segments[index].variants.total += 1
                     if passed { segments[index].variants.correct += 1 }
+                }
+                if let verdict = attempt.effectiveVerdict, verdict != .correct,
+                   latestCorrectKeys.contains(attempt.sourceProblemKey) {
+                    book.memorizationSuspects += 1
+                    if let index = segmentIndex(attempt.pageIndex) { segments[index].memorizationSuspects += 1 }
+                    suspects.append(SuspectNote(alias: alias, pageIndex: attempt.pageIndex,
+                                                number: attempt.sourceNumberLabel,
+                                                createdAt: attempt.gradedAt ?? attempt.createdAt))
                 }
             }
 
@@ -345,6 +370,7 @@ struct CurriculumTelemetry {
                                             review: review,
                                             activity: activity,
                                             previousPlanLine: nil)
+        telemetry.memorizationSuspects = Array(suspects.sorted { $0.createdAt > $1.createdAt }.prefix(suspectLimit))
         if let previous = plan?.latestPlan {
             let day = calendar.startOfDay(for: previous.createdAt)
             let progress = previous.todayQueue.map {
@@ -426,6 +452,14 @@ struct CurriculumTelemetry {
         lines.append("[활동] 오늘 손댄 쪽 \(activity.pagesTouchedToday) · 오늘 채점 문항 \(activity.problemsGradedToday) · "
             + "최근 7일 채점 문항 \(activity.problemsGraded7Days) (공부한 날 \(activity.activeDays7)일)")
 
+        if !memorizationSuspects.isEmpty {
+            lines.append("")
+            lines.append("[암기 의심 — 원문은 맞혔는데 숫자만 바꾼 변형은 틀림 (최신순)]")
+            for note in memorizationSuspects {
+                lines.append("- \(note.alias) p.\(note.pageIndex + 1) \(note.number)번 (\(note.createdAt.formatted(.dateTime.month().day())))")
+            }
+        }
+
         if !recentErrors.isEmpty {
             lines.append("")
             lines.append("[최근 오답·불완전 (최신순)]")
@@ -472,7 +506,11 @@ struct CurriculumTelemetry {
         lines.append("  범위: \(PageRanges.label(scopeRanges, limit: 6)) · 푼 쪽: \(PageRanges.label(PageRanges.ranges(of: book.inkPages), limit: 6))"
             + " · 범위 내 미착수: \(PageRanges.label(PageRanges.ranges(of: book.untouchedInScope), limit: 6)) (\(book.untouchedInScope.count)쪽)")
         if book.variants.total > 0 {
-            lines.append("  변형 테스트: \(book.variants.correct)/\(book.variants.total) 통과")
+            var variantLine = "  변형 테스트: \(book.variants.correct)/\(book.variants.total) 통과"
+            if book.memorizationSuspects > 0 {
+                variantLine += " · 암기 의심(원문 O·변형 X) \(book.memorizationSuspects)"
+            }
+            lines.append(variantLine)
         }
         for segment in book.segments where segment.inScope || segment.hasActivity {
             var line = "  - [\(Self.clip(segment.name, 30))] p.\(segment.range.lowerBound + 1)–\(segment.range.upperBound + 1)"
@@ -496,6 +534,9 @@ struct CurriculumTelemetry {
             }
             if segment.variants.total > 0 {
                 line += " · 변형 \(segment.variants.correct)/\(segment.variants.total)"
+                if segment.memorizationSuspects > 0 {
+                    line += " · 암기 의심 \(segment.memorizationSuspects)"
+                }
             }
             lines.append(line)
         }

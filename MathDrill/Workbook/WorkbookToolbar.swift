@@ -12,6 +12,8 @@ struct WorkbookToolbarActions {
     var gradePage: () -> Void
     var openHints: () -> Void
     var toggleInspector: () -> Void
+    /// v1.1: variant test for a problem on this page; nil hides the menu item (e.g. review mode).
+    var openVariantTest: (() -> Void)? = nil
 }
 
 /// Grading state the toolbar reflects (kept apart so the call site stays readable).
@@ -190,6 +192,11 @@ struct WorkbookToolbar: View {
             }
             Button(role: .destructive, action: actions.clearPage) {
                 Label("이 페이지 필기 지우기", systemImage: "trash")
+            }
+            if let openVariantTest = actions.openVariantTest {
+                Button(action: openVariantTest) {
+                    Label("변형 테스트 (허니팟 과적합 점검)", systemImage: "shuffle")
+                }
             }
             if grading.hasLegacyProblems {
                 Divider()
